@@ -14,6 +14,10 @@ var espaco := -1
 var guia: Pessoa = null
 var tempo := 0.0
 var tomando_banho := false
+var na_mesa := false
+## Segundos passados na área comum com um pet doente.
+var exposicao := 0.0
+var vacinado_hoje := false
 var brincando := 0.0
 ## Segundos restantes do aviso de conflito; 0 quando está em paz.
 var conflito := 0.0
@@ -59,6 +63,23 @@ func pendentes() -> Array[Dictionary]:
 	return lista
 
 
+func doente() -> bool:
+	return pendente("tratamento")
+
+
+## Vacina em dia, ou já tratado hoje: não pega a doença dos outros.
+func imune() -> bool:
+	return vacinado_hoje or hospede.get("imune", false) or Regras.pede(hospede, "tratamento")
+
+
+## O serviço da clínica mais urgente que este pet espera, ou "".
+func servico() -> String:
+	for tipo in ["emergencia", "tratamento", "vacina"]:
+		if pendente(tipo):
+			return tipo
+	return ""
+
+
 func tudo_feito() -> bool:
 	return hospede.pedidos.all(func(p: Dictionary) -> bool: return p.estado == "feito")
 
@@ -102,11 +123,11 @@ func passar_tempo(dt: float, incomodos: float) -> void:
 
 
 func aceita_carinho() -> bool:
-	return carinhos < Regras.CARINHOS_POR_DIA and pausa_carinho <= 0.0 and rival == null and not tomando_banho
+	return carinhos < Regras.CARINHOS_POR_DIA and pausa_carinho <= 0.0 and rival == null and not tomando_banho and not na_mesa
 
 
 func vai_sujar() -> bool:
-	if tomando_banho or _sujeiras.is_empty() or tempo < _sujeiras[0]:
+	if tomando_banho or na_mesa or _sujeiras.is_empty() or tempo < _sujeiras[0]:
 		return false
 	_sujeiras.pop_front()
 	return true
@@ -122,7 +143,7 @@ func fechar_conta() -> Array[String]:
 		if p.estado != "feito" and not vistos.has(p.tipo):
 			vistos[p.tipo] = true
 			faltas.append("faltou " + Regras.NOME_PEDIDO[p.tipo])
-	if vistos.has("remedio") or (hospede.especial == "dieta" and not comeu_especial):
+	if vistos.has("remedio") or vistos.has("tratamento") or vistos.has("emergencia") or (hospede.especial == "dieta" and not comeu_especial):
 		mudar_satisfacao(-Regras.PERDA_ESPECIAL)
 	if brigas > 0:
 		faltas.append("se estranhou com outro pet")
@@ -133,6 +154,8 @@ func mover(dt: float) -> void:
 	var antes := position
 	if tomando_banho:
 		position = Mapa.BANHEIRA + Vector3(0, 0.45, 0)
+	elif na_mesa:
+		position = Mapa.MESA + Vector3(0, 0.82, 0)
 	elif guia != null:
 		var d := guia.position - position
 		d.y = 0
@@ -157,7 +180,7 @@ func mover(dt: float) -> void:
 	var andou := position - antes
 	andou.y = 0
 	var andando := andou.length() > dt * 0.3
-	if andando and not tomando_banho:
+	if andando and not tomando_banho and not na_mesa:
 		_virar(andou)
 	elif lugar == Lugar.ESPACO:
 		_virar(Vector3(-0.2, 0, 1))  # Descansa de frente para a câmera.
@@ -178,6 +201,8 @@ func _escolher_animacao(andando: bool) -> void:
 		Formas.animar(_animacoes, "shake")
 	elif _resta_gesto > 0.0:
 		Formas.animar(_animacoes, _gesto)
+	elif na_mesa:
+		Formas.animar(_animacoes, "idle")
 	elif andando:
 		Formas.animar(_animacoes, "run" if guia != null or brincando > 0.0 else "walk")
 	elif lugar == Lugar.ESPACO and satisfacao >= 80.0 and pendentes().is_empty():

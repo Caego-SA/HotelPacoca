@@ -11,12 +11,16 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 | Tecla | Ação |
 | --- | --- |
 | WASD ou setas | Andar |
-| E ou espaço | Cuidar: comida, banho, remédio, limpeza, separar, carinho |
+| E ou espaço | Cuidar: comida, banho, remédio, clínica, limpeza, separar, carinho |
 | Q | Pegar o pet pela guia, ou deixá-lo no lugar |
 | R | Dar um petisco, depois de liberado |
 | F | Encerrar o dia, quando tudo estiver pronto |
 | Esc ou P | Pausar |
 | M | Ligar ou desligar o som |
+
+## Depois do nível 10
+
+O hotel continua a crescer até o nível 20. A clínica veterinária (nível 11) traz as vacinas e, com novas compras, pets doentes, emergências com tempo contado e um veterinário para contratar. Um pet doente contamina, na área comum, quem não está com a vacina em dia. A partir do nível 12, cada dia oferece um desafio com aposta e prêmio.
 
 ## Desenvolvimento
 

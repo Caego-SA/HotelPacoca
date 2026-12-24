@@ -9,6 +9,9 @@ const CORREDOR := -3.0
 const AREA := Rect2(4.0, 1.0, 7.5, 5.5)
 const BANHEIRA := Vector3(-1, 0, 5.2)
 const PONTO_BANHO := Vector3(-1, 0, 3.8)
+## A clínica ocupa o vão entre o banho e a área comum, depois de comprada.
+const MESA := Vector3(2.45, 0, 5.6)
+const PONTO_CLINICA := Vector3(2.45, 0, 4.3)
 const BALCAO := Rect2(-10.5, 5.6, 3.0, 0.8)
 ## Por onde os hóspedes entram, no vão do portal.
 const PORTA := Vector3(-6.3, 0, 6.4)
@@ -38,6 +41,7 @@ var _festa: Node3D
 var _sol: DirectionalLight3D
 var _ambiente: Environment
 var _espacos := 0
+var _tem_clinica := false
 
 
 static func centro_espaco(i: int) -> Vector3:
@@ -100,6 +104,8 @@ func corrigir(p: Vector3, raio: float) -> Vector3:
 func _obstaculos() -> Array[Rect2]:
 	var lista: Array[Rect2] = [BALCAO, Rect2(BANHEIRA.x - 1.0, BANHEIRA.z - 0.6, 2.0, 1.2)]
 	lista.append_array(MEIAS_PAREDES)
+	if _tem_clinica:
+		lista.append(Rect2(MESA.x - 0.75, MESA.z - 0.4, 1.5, 0.8))
 	for i in range(1, _espacos + 1):
 		lista.append(Rect2(LIMITE.position.x + i * LARGURA_ESPACO - 0.08, -7, 0.16, 2.9))
 	if _espacos < Regras.ESPACOS_MAXIMO:
@@ -110,6 +116,7 @@ func _obstaculos() -> Array[Rect2]:
 
 func atualizar(partida: Partida) -> void:
 	_espacos = partida.espacos
+	_tem_clinica = "clinica" in partida.itens
 	for i in Regras.ESPACOS_MAXIMO:
 		_bloqueios[i].visible = i >= partida.espacos
 		_comedouros[i].visible = i in partida.comedouros
@@ -486,12 +493,14 @@ func _montar_itens() -> void:
 		peca.rotation_degrees.z = 90
 
 	var vasos := _item("vasos")
-	for p in [Vector3(-11.6, 0, 0.2), Vector3(11.6, 0, -2.0), Vector3(-11.5, 0, 6.5), Vector3(2.4, 0, 6.5)]:
+	for p in [Vector3(-11.6, 0, 0.2), Vector3(11.6, 0, -2.0), Vector3(-11.5, 0, 6.5), Vector3(-3.8, 0, 6.4)]:
 		Formas.modelo(vasos, "moveis/pottedPlant", p, 2.8)
 
 	var musica := _item("musica")
 	for x in [4.6, 11.4]:
 		Formas.modelo(musica, "moveis/speaker", Vector3(x, 0, 0.6), 2.0)
+
+	_montar_clinica()
 
 	# No jardim, em frente à porta.
 	var fonte := _item("fonte")
@@ -513,7 +522,64 @@ func _montar_itens() -> void:
 		m.material_override = Formas.material(ouro)
 
 
-func _placa(texto: String, posicao: Vector3) -> void:
+## A mesa de atendimento e o que cada compra da clínica acrescenta em volta dela.
+func _montar_clinica() -> void:
+	var azul := Color("5fb3b0")
+	var vermelho := Color("d6392f")
+	var clinica := _item("clinica")
+	Formas.piso(clinica, "azulejo", Rect2(1.3, 3.4, 2.3, 3.6), 0.025, 1.4)
+	Formas.caixa(clinica, Vector3(1.1, 0.7, 0.55), MESA + Vector3(0, 0.35, 0), CREME)
+	Formas.caixa(clinica, Vector3(1.5, 0.1, 0.8), MESA + Vector3(0, 0.75, 0), azul)
+	Formas.caixa(clinica, Vector3(0.55, 0.55, 0.06), Vector3(1.75, 1.3, 6.93), CREME)
+	Formas.cilindro(clinica, 0.05, 0.05, 1.1, Vector3(1.75, 0.55, 6.93), RODAPE)
+	# A cruz fica deitada no alto da placa, virada para a câmera.
+	for medida in [Vector3(0.62, 0.05, 0.2), Vector3(0.2, 0.05, 0.62)]:
+		Formas.caixa(clinica, medida, Vector3(1.75, 1.62, 6.9), vermelho)
+	_placa("Clínica", Vector3(2.45, 0.05, 3.7), clinica)
+
+	var tratamento := _item("tratamento")
+	Formas.caixa(tratamento, Vector3(0.5, 0.95, 0.9), Vector3(3.3, 0.47, 6.4), CREME)
+	Formas.caixa(tratamento, Vector3(0.56, 0.06, 0.96), Vector3(3.3, 0.97, 6.4), azul)
+	for i in 3:
+		Formas.cilindro(tratamento, 0.08, 0.08, 0.24, Vector3(3.3, 1.12, 6.12 + i * 0.27), [Color("e58a2b"), Color("9a6fc0"), Color("4f9d69")][i])
+
+	# O giroflex das emergências, na ponta da meia-parede.
+	var pronto := _item("pronto_socorro")
+	Formas.cilindro(pronto, 0.2, 0.2, 0.08, Vector3(1.2, 1.04, 4.6), Color("4a4038"))
+	Formas.esfera(pronto, 0.18, Vector3(1.2, 1.18, 4.6), vermelho)
+
+	# Luminária de atendimento sobre a mesa.
+	var equipamento := _item("equipamento")
+	Formas.cilindro(equipamento, 0.05, 0.05, 1.9, Vector3(1.55, 0.95, 5.95), Color("9aa5ab"))
+	Formas.caixa(equipamento, Vector3(0.5, 0.05, 0.05), Vector3(1.78, 1.88, 5.95), Color("9aa5ab"))
+	Formas.cilindro(equipamento, 0.24, 0.14, 0.12, Vector3(2.0, 1.85, 5.95), Color("ffe9a8"))
+
+	var purificador := _item("purificador")
+	Formas.caixa(purificador, Vector3(0.55, 1.1, 0.45), Vector3(11.6, 0.55, 3.8), CREME)
+	for i in 4:
+		Formas.caixa(purificador, Vector3(0.06, 0.06, 0.34), Vector3(11.32, 0.35 + i * 0.17, 3.8), azul)
+	Formas.caixa(purificador, Vector3(0.4, 0.04, 0.3), Vector3(11.6, 1.12, 3.8), azul)
+
+	var recuperacao := _item("recuperacao")
+	Formas.cilindro(recuperacao, 0.5, 0.45, 0.16, Vector3(2.45, 0.08, 6.5), Color("f28fb0"))
+	Formas.cilindro(recuperacao, 0.33, 0.33, 0.04, Vector3(2.45, 0.17, 6.5), Color("fff1f5"))
+
+	# Armários dos funcionários, na parede da recepção.
+	var armarios := _item("sala_equipe")
+	for i in 3:
+		Formas.caixa(armarios, Vector3(0.4, 1.5, 0.6), Vector3(-11.8, 0.75, 2.0 + i * 0.64), Color(["3f8fd2", "4f9d69", "e0a526"][i]))
+		Formas.caixa(armarios, Vector3(0.05, 0.16, 0.06), Vector3(-11.58, 0.8, 2.2 + i * 0.64), CREME)
+
+	# Cinco estrelas douradas na beira do telhado.
+	var estrelas := _item("estrelas")
+	for i in 5:
+		for giro in [0, 36, 72, 108, 144]:
+			var raio := Formas.caixa(estrelas, Vector3(0.2, 0.62, 0.1), Vector3(-1.8 + i * 0.9, 3.15, -6.7), Color("ffc928"))
+			raio.rotation_degrees = Vector3(-35, 0, 0)
+			raio.rotate_object_local(Vector3.BACK, deg_to_rad(giro))
+
+
+func _placa(texto: String, posicao: Vector3, pai: Node3D = self) -> void:
 	var l := Label3D.new()
 	l.text = texto
 	l.font_size = 72
@@ -522,4 +588,4 @@ func _placa(texto: String, posicao: Vector3) -> void:
 	l.outline_size = 0
 	l.rotation_degrees.x = -90
 	l.position = posicao
-	add_child(l)
+	pai.add_child(l)

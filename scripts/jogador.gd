@@ -46,6 +46,8 @@ func _ate(n: Node3D) -> float:
 ## O que E faz agora: {tipo, alvo, texto}, {texto, impedido} ou vazio.
 func opcao_cuidar() -> Dictionary:
 	if guiando != null:
+		if guiando.servico() != "" and position.distance_to(Mapa.PONTO_CLINICA) < 1.6:
+			return _opcao(guiando.servico(), guiando)
 		if guiando.pendente("banho") and position.distance_to(Mapa.PONTO_BANHO) < 2.0:
 			return _opcao("banho", guiando)
 		if guiando.pendente("remedio"):
@@ -86,6 +88,8 @@ func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 		"banho": texto = "Dar banho em " + alvo.hospede.nome
 		"separar": texto = "Separar os pets"
 		"carinho": texto = "Fazer carinho em " + alvo.hospede.nome
+	if Regras.SERVICOS.has(tipo):
+		texto = Regras.SERVICOS[tipo].acao % alvo.hospede.nome
 	return {"tipo": tipo, "alvo": alvo, "texto": texto}
 
 
@@ -99,7 +103,7 @@ func opcao_guia() -> Dictionary:
 			if hotel.pets_na_area().size() >= hotel.limite_area():
 				return {"texto": "Área comum cheia (máximo %d)" % hotel.limite_area(), "impedido": true}
 			return {"acao": "area", "texto": "Soltar para brincar"}
-		return {"texto": "Leve a um espaço livre ou à área comum", "impedido": true}
+		return {"texto": "Leve a um espaço livre ou à área comum" if guiando.servico() == "" else "Leve %s à clínica" % guiando.hospede.nome, "impedido": true}
 	var p := pet_perto()
 	if p != null and p.guia == null:
 		return {"acao": "guiar", "pet": p, "texto": "Guiar " + p.hospede.nome}

@@ -5,8 +5,9 @@ extends Control
 const CORES := {
 	"moeda": Color("e0a526"), "racao": Color("e58a2b"), "racao_especial": Color("9a6fc0"),
 	"xampu": Color("3f8fd2"), "petisco": Color("b0713f"),
+	"vacina": Color("2a9d9a"), "kit": Color("b0508f"),
 }
-const FIGURAS := {"racao": "comida", "racao_especial": "comida", "xampu": "banho"}
+const FIGURAS := {"racao": "comida", "racao_especial": "comida", "xampu": "banho", "vacina": "vacina", "kit": "tratamento"}
 
 var tipo := ""
 

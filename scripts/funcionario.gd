@@ -2,10 +2,11 @@ class_name Funcionario
 extends Pessoa
 ## Segue uma lista de passos para a sua função e, sem trabalho, volta ao posto.
 
-const MODELOS := {"tratador": "medical_female_01", "banhista": "gardener_male_01", "monitor": "female_adult_03", "limpeza": "construction_male_02"}
+const MODELOS := {"veterinario": "medical_female_01", "tratador": "male_adult_04", "banhista": "gardener_male_01", "monitor": "female_adult_03", "limpeza": "construction_male_02"}
 const POSTOS := {
 	"tratador": Vector3(-4, 0, -1.5), "banhista": Vector3(-3, 0, 3.6),
 	"monitor": Vector3(3.2, 0, 2.5), "limpeza": Vector3(1.0, 0, -1.0),
+	"veterinario": Vector3(2.45, 0, 3.6),
 }
 
 var funcao := ""
@@ -52,8 +53,8 @@ func passo(dt: float) -> void:
 			if hotel.pode_cuidar(p.tipo, alvo, self):
 				comecar(p.tipo, alvo)
 				_plano.pop_front()
-			elif p.tipo == "banho" and alvo.pendente("banho") and hotel.partida.estoque.xampu > 0:
-				andar(Vector3.ZERO, 0.0, dt)  # Banheira ocupada: espera a vez.
+			elif hotel.so_falta_a_vez(p.tipo, alvo, self):
+				andar(Vector3.ZERO, 0.0, dt)  # Banheira ou mesa ocupada: espera.
 			else:
 				_desistir()
 		"espaco":
@@ -114,6 +115,16 @@ func _planejar() -> Array[Dictionary]:
 					{"faz": "ir_alvo"}, {"faz": "guiar"}, {"faz": "ir", "ponto": Mapa.PONTO_BANHO},
 					{"faz": "cuidar", "tipo": "banho"}, {"faz": "ir", "ponto": _entrada(alvo)}, {"faz": "espaco"},
 				]
+		"veterinario":
+			for tipo in ["emergencia", "tratamento", "vacina"]:
+				if hotel.partida.estoque[Regras.SERVICOS[tipo].suprimento] <= 0:
+					continue
+				alvo = _mais_urgente(tipo, func(_p: Pet) -> bool: return true)
+				if alvo != null:
+					return [
+						{"faz": "ir_alvo"}, {"faz": "guiar"}, {"faz": "ir", "ponto": Mapa.PONTO_CLINICA},
+						{"faz": "cuidar", "tipo": tipo}, {"faz": "ir", "ponto": _entrada(alvo)}, {"faz": "espaco"},
+					]
 		"monitor":
 			return _planejar_monitor()
 		"limpeza":
@@ -138,7 +149,7 @@ func _planejar_monitor() -> Array[Dictionary]:
 	if na_area.size() >= hotel.limite_area():
 		return []
 	alvo = _mais_urgente("brincar", func(p: Pet) -> bool:
-		return na_area.all(func(q: Pet) -> bool: return not Regras.se_estranham(p.hospede, q.hospede)))
+		return not p.doente() and na_area.all(func(q: Pet) -> bool: return not Regras.se_estranham(p.hospede, q.hospede)))
 	if alvo == null:
 		return []
 	var meio := Mapa.AREA.get_center()

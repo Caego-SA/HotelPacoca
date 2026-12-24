@@ -50,7 +50,9 @@ func comprar() -> void:
 	for tipo in n:
 		j.comprar_suprimento(tipo, maxi(0, n[tipo] - j.estoque[tipo]))
 	j.comprar_suprimento("petisco", maxi(0, j.quantos_hospedes() - j.estoque.petisco))
+	j.aceitar_desafio()
 	if j.espacos >= 6:
+		j.contratar("veterinario")
 		j.contratar("tratador")
 		j.contratar("limpeza")
 	# Guarda uma reserva para os suprimentos do dia seguinte.
@@ -106,7 +108,9 @@ func _planejar() -> void:
 	var eu := hotel.jogador
 	if eu.guiando != null:
 		var g := eu.guiando
-		if g.pendente("banho") and hotel.partida.estoque.xampu > 0 and not hotel.pets.any(func(q: Pet) -> bool: return q.tomando_banho):
+		if _pode_atender(g):
+			_plano = [{"ponto": Mapa.PONTO_CLINICA, "tecla": "E"}]
+		elif g.pendente("banho") and hotel.partida.estoque.xampu > 0 and not hotel.pets.any(func(q: Pet) -> bool: return q.tomando_banho):
 			_plano = [{"ponto": Mapa.PONTO_BANHO, "tecla": "E"}]
 		elif g.pendente("brincar") and _cabe_na_area(g):
 			_plano = [{"ponto": Vector3(6.5, 0, 3.5), "tecla": "Q"}]
@@ -129,8 +133,15 @@ func _planejar() -> void:
 			_plano = [{"alvo": p, "tecla": "Q" if p.rival == null else "E"}]
 			return
 	for p in hotel.pets:
+		if p.guia == null and p.pendente("emergencia") and _pode_atender(p):
+			_plano = [{"alvo": p, "tecla": "Q"}]
+			return
+	for p in hotel.pets:
 		if p.lugar != Pet.Lugar.ESPACO:
 			continue
+		if p.guia == null and _pode_atender(p):
+			_plano = [{"alvo": p, "tecla": "Q"}]
+			return
 		if hotel.pode_cuidar("comida", p, eu) or hotel.pode_cuidar("remedio", p, eu):
 			_plano = [{"alvo": p, "tecla": "E"}]
 			return
@@ -146,7 +157,14 @@ func _planejar() -> void:
 			return
 
 
+func _pode_atender(p: Pet) -> bool:
+	return p.servico() != "" and hotel.partida.estoque[Regras.SERVICOS[p.servico()].suprimento] > 0 \
+			and not hotel.pets.any(func(q: Pet) -> bool: return q.na_mesa)
+
+
 func _cabe_na_area(p: Pet) -> bool:
+	if p.doente():
+		return false
 	var na_area := hotel.pets_na_area()
 	return na_area.size() < hotel.limite_area() and na_area.all(func(q: Pet) -> bool: return not Regras.se_estranham(p.hospede, q.hospede))
 

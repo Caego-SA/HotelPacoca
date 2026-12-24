@@ -2,7 +2,8 @@ class_name Baloes
 extends Control
 ## Desenha, sobre o mundo, os pedidos e a satisfação de cada pet e o progresso dos cuidados.
 
-const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brincar": Color("4f9d69"), "remedio": Color("d6392f")}
+const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brincar": Color("4f9d69"), "remedio": Color("d6392f"),
+	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "emergencia": Color("d6392f")}
 const TINTA := Color("5b3a21")
 
 var hotel: Hotel
@@ -55,6 +56,13 @@ func _desenhar_pet(p: Pet) -> void:
 	var pedidos := p.pendentes()
 	c.x -= (pedidos.size() - 1) * 17.0
 	for pedido in pedidos:
+		if pedido.tipo == "emergencia":
+			# Contagem para o socorro, pulsando como o aviso de briga.
+			draw_circle(c, 18.0 + 3.0 * sin(p.tempo * 12.0), Color.WHITE, true, -1, true)
+			draw_circle(c, 15, COR_PEDIDO.emergencia, true, -1, true)
+			_escrever(c, str(maxi(0, ceili(Regras.PRAZO_EMERGENCIA - pedido.espera))), 18, Color.WHITE)
+			c.x += 34
+			continue
 		var atrasado: bool = pedido.espera > Regras.TOLERANCIA_PEDIDO
 		draw_circle(c, 16, Color("d6392f") if atrasado else Color.WHITE, true, -1, true)
 		draw_circle(c, 13, COR_PEDIDO[pedido.tipo], true, -1, true)
@@ -83,6 +91,24 @@ static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 		"remedio":
 			em.draw_rect(Rect2(c - Vector2(2.5, 8), Vector2(5, 16)), b)
 			em.draw_rect(Rect2(c - Vector2(8, 2.5), Vector2(16, 5)), b)
+
+
+		"vacina":
+			# Seringa inclinada: êmbolo, corpo e agulha.
+			var d := Vector2(1, 1).normalized()
+			var lado := Vector2(d.y, -d.x)
+			em.draw_line(c - d * 9.0, c - d * 4.0, b, 1.8, true)
+			em.draw_line(c - d * 9.0 - lado * 3.5, c - d * 9.0 + lado * 3.5, b, 2.0, true)
+			em.draw_line(c - d * 4.5, c + d * 4.0, b, 6.0, true)
+			em.draw_line(c + d * 4.0, c + d * 10.0, b, 1.6, true)
+		"tratamento", "emergencia":
+			# Curativo inclinado.
+			var d := Vector2(1, -1).normalized()
+			em.draw_line(c - d * 7.0, c + d * 7.0, b, 7.5, true)
+			em.draw_circle(c - d * 7.0, 3.7, b, true, -1, true)
+			em.draw_circle(c + d * 7.0, 3.7, b, true, -1, true)
+			for p in [Vector2(-1.7, 0), Vector2(1.7, 0), Vector2(0, -1.7), Vector2(0, 1.7)]:
+				em.draw_circle(c + p, 1.0, COR_PEDIDO.tratamento)
 
 
 func _desenhar_cuidado(quem: Pessoa) -> void:
