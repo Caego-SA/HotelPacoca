@@ -1,0 +1,121 @@
+class_name Jogador
+extends Pessoa
+## Quem o jogador controla. E cuida; Q pega ou solta a guia.
+
+const ALCANCE_PET := 1.9
+const ALCANCE_SUJEIRA := 1.5
+
+## Direção pedida pelo teclado (ou pelo robô de teste).
+var comando := Vector2.ZERO
+
+
+func _ready() -> void:
+	vestir(Color("e4572e"), Color("f2c14e"))
+
+
+func passo(dt: float) -> void:
+	if comando != Vector2.ZERO:
+		if ocupada():
+			cancelar()
+		andar(Vector3(comando.x, 0, comando.y), Regras.VELOCIDADE_JOGADOR, dt)
+	else:
+		andar(Vector3.ZERO, 0.0, dt)
+	continuar_cuidado(dt)
+
+
+func pet_perto() -> Pet:
+	if guiando != null:
+		return guiando
+	var melhor: Pet = null
+	var distancia := ALCANCE_PET
+	for p in hotel.pets:
+		var d := _ate(p)
+		if d < distancia:
+			distancia = d
+			melhor = p
+	return melhor
+
+
+## Da entrada de um espaço já se alcança o pet que está nele.
+func _ate(n: Node3D) -> float:
+	if n is Pet and n.lugar == Pet.Lugar.ESPACO and Mapa.espaco_em(position) == n.espaco:
+		return 1.0
+	return Vector2(position.x - n.position.x, position.z - n.position.z).length()
+
+
+## O que E faz agora: {tipo, alvo, texto}, {texto, impedido} ou vazio.
+func opcao_cuidar() -> Dictionary:
+	if guiando != null:
+		if guiando.pendente("banho") and position.distance_to(Mapa.PONTO_BANHO) < 2.0:
+			return _opcao("banho", guiando)
+		if guiando.pendente("remedio"):
+			return _opcao("remedio", guiando)
+		return {}
+	for p in hotel.pets:
+		if p.rival != null and _ate(p) < ALCANCE_PET + 0.4:
+			return _opcao("separar", p)
+	var melhor := {}
+	var distancia := 99.0
+	for s in hotel.sujeiras:
+		if _ate(s) < minf(ALCANCE_SUJEIRA, distancia):
+			distancia = _ate(s)
+			melhor = _opcao("limpar", s)
+	for p in hotel.pets:
+		if _ate(p) >= minf(ALCANCE_PET, distancia):
+			continue
+		for tipo in ["remedio", "comida"]:
+			if p.pendente(tipo) and p.guia == null and (tipo != "comida" or p.lugar == Pet.Lugar.ESPACO):
+				distancia = _ate(p)
+				melhor = _opcao(tipo, p)
+				break
+	return melhor
+
+
+func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
+	var impedido := hotel.impedimento(tipo, alvo, self)
+	if impedido != "":
+		return {"texto": impedido, "impedido": true}
+	var texto := "Limpar"
+	match tipo:
+		"comida": texto = "Dar comida para " + alvo.hospede.nome
+		"remedio": texto = "Dar remédio para " + alvo.hospede.nome
+		"banho": texto = "Dar banho em " + alvo.hospede.nome
+		"separar": texto = "Separar os pets"
+	return {"tipo": tipo, "alvo": alvo, "texto": texto}
+
+
+## O que Q faz agora: {acao, texto} ou vazio.
+func opcao_guia() -> Dictionary:
+	if guiando != null:
+		var i := Mapa.espaco_em(position)
+		if i >= 0 and hotel.espaco_livre(i, guiando):
+			return {"acao": "espaco", "espaco": i, "texto": "Deixar no espaço %d" % (i + 1)}
+		if Mapa.na_area(position):
+			if hotel.pets_na_area().size() >= Regras.LIMITE_AREA:
+				return {"texto": "Área comum cheia (máximo 3)", "impedido": true}
+			return {"acao": "area", "texto": "Soltar para brincar"}
+		return {"texto": "Leve a um espaço livre ou à área comum", "impedido": true}
+	var p := pet_perto()
+	if p != null and p.guia == null:
+		return {"acao": "guiar", "pet": p, "texto": "Guiar " + p.hospede.nome}
+	return {}
+
+
+func apertar_cuidar() -> void:
+	if ocupada():
+		return
+	var o := opcao_cuidar()
+	if o.has("tipo"):
+		comecar(o.tipo, o.alvo)
+	elif o.has("impedido"):
+		hotel.avisar(o.texto)
+
+
+func apertar_guia() -> void:
+	if ocupada():
+		return
+	var o := opcao_guia()
+	match o.get("acao", ""):
+		"espaco": hotel.deixar_no_espaco(self, o.espaco)
+		"area": hotel.soltar_na_area(self)
+		"guiar": hotel.guiar(self, o.pet)

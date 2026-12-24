@@ -1,0 +1,86 @@
+class_name Baloes
+extends Control
+## Desenha, sobre o mundo, os pedidos e a satisfação de cada pet e o progresso dos cuidados.
+
+const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brincar": Color("4f9d69"), "remedio": Color("d6392f")}
+const TINTA := Color("5b3a21")
+
+var hotel: Hotel
+
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+
+func _draw() -> void:
+	if hotel.fase != Hotel.Fase.DIA:
+		return
+	for p in hotel.pets:
+		_desenhar_pet(p)
+	_desenhar_cuidado(hotel.jogador)
+	for f in hotel.equipe:
+		_desenhar_cuidado(f)
+
+
+func _na_tela(n: Node3D, altura: float) -> Vector2:
+	return hotel.camera.unproject_position(n.global_position + Vector3(0, altura, 0))
+
+
+func _desenhar_pet(p: Pet) -> void:
+	var c := _na_tela(p, 1.25)
+	var barra := Rect2(c - Vector2(24, 4), Vector2(48, 8))
+	draw_rect(barra.grow(2), Color.WHITE)
+	draw_rect(barra, Color("e6d9c4"))
+	draw_rect(Rect2(barra.position, Vector2(barra.size.x * p.satisfacao / 100.0, barra.size.y)), cor_satisfacao(p.satisfacao))
+	c.y -= 26
+	if p.rival != null:
+		var pulso := 18.0 + 3.0 * sin(p.tempo * 12.0)
+		draw_circle(c, pulso, Color("d6392f"), true, -1, true)
+		_escrever(c, str(ceili(p.conflito)), 22, Color.WHITE)
+		return
+	var pedidos := p.pendentes()
+	c.x -= (pedidos.size() - 1) * 17.0
+	for pedido in pedidos:
+		var atrasado: bool = pedido.espera > Regras.TOLERANCIA_PEDIDO
+		draw_circle(c, 16, Color("d6392f") if atrasado else Color.WHITE, true, -1, true)
+		draw_circle(c, 13, COR_PEDIDO[pedido.tipo], true, -1, true)
+		icone(self, pedido.tipo, c)
+		c.x += 34
+
+
+static func cor_satisfacao(valor: float) -> Color:
+	return Color("4f9d69") if valor >= 80.0 else (Color("e0a526") if valor >= 50.0 else Color("d6392f"))
+
+
+static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
+	var b := Color.WHITE
+	match tipo:
+		"comida":
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 0), c + Vector2(8, 0), c + Vector2(5, 7), c + Vector2(-5, 7)]), b)
+			for x in [-4, 0, 4]:
+				em.draw_circle(c + Vector2(x, -3), 2.4, b)
+		"banho":
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(5, 0), c + Vector2(-5, 0)]), b)
+			em.draw_circle(c + Vector2(0, 2), 5.6, b)
+		"brincar":
+			em.draw_circle(c, 7.5, b)
+			em.draw_arc(c + Vector2(-8, 0), 6.5, -0.9, 0.9, 10, COR_PEDIDO.brincar, 1.8)
+			em.draw_arc(c + Vector2(8, 0), 6.5, PI - 0.9, PI + 0.9, 10, COR_PEDIDO.brincar, 1.8)
+		"remedio":
+			em.draw_rect(Rect2(c - Vector2(2.5, 8), Vector2(5, 16)), b)
+			em.draw_rect(Rect2(c - Vector2(8, 2.5), Vector2(16, 5)), b)
+
+
+func _desenhar_cuidado(quem: Pessoa) -> void:
+	if not quem.ocupada():
+		return
+	var c := _na_tela(quem, 2.1)
+	draw_circle(c, 17, Color.WHITE, true, -1, true)
+	var parte: float = 1.0 - quem.cuidado.resta / quem.cuidado.total
+	draw_arc(c, 11, -PI / 2, -PI / 2 + TAU * parte, 32, Color("4f9d69"), 7, true)
+
+
+func _escrever(c: Vector2, texto: String, tamanho: int, cor: Color) -> void:
+	var fonte := get_theme_default_font()
+	var largura := fonte.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho).x
+	draw_string(fonte, c + Vector2(-largura / 2.0, tamanho * 0.36), texto, HORIZONTAL_ALIGNMENT_LEFT, -1, tamanho, cor)

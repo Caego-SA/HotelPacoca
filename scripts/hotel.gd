@@ -1,0 +1,396 @@
+class_name Hotel
+extends Node3D
+## Cena principal: conduz o dia e aplica as regras dos cuidados.
+
+signal aviso(texto: String)
+signal fase_mudou
+
+enum Fase { TITULO, PREPARAR, DIA, RESUMO }
+
+const PASSO_MAXIMO := 1.0 / 30.0
+
+var fase := Fase.TITULO
+var pausado := false
+var partida: Partida
+var relogio := 0.0
+var pets: Array[Pet] = []
+var sujeiras: Array[Node3D] = []
+var equipe: Array[Funcionario] = []
+var resumo := {}
+var mapa: Mapa
+var jogador: Jogador
+var camera: Camera3D
+var _chegadas: Array[Dictionary] = []
+var _total_hospedes := 0
+
+
+func _ready() -> void:
+	_registrar_teclas()
+	mapa = Mapa.new()
+	add_child(mapa)
+	jogador = Jogador.new()
+	jogador.hotel = self
+	jogador.position = Vector3(-4, 0, 0)
+	add_child(jogador)
+	camera = Camera3D.new()
+	camera.fov = 45
+	add_child(camera)
+	_seguir_jogador(1.0)
+	partida = Partida.nova()
+	mapa.atualizar(partida)
+	add_child(Interface.criar(self))
+	if OS.has_feature("teste") and ResourceLoader.exists("res://testes/robo.gd"):
+		add_child(load("res://testes/robo.gd").new(self))
+
+
+func _registrar_teclas() -> void:
+	var teclas := {
+		"esquerda": [KEY_A, KEY_LEFT], "direita": [KEY_D, KEY_RIGHT],
+		"cima": [KEY_W, KEY_UP], "baixo": [KEY_S, KEY_DOWN],
+		"cuidar": [KEY_E, KEY_SPACE], "guiar": [KEY_Q], "encerrar": [KEY_F], "pausar": [KEY_ESCAPE, KEY_P],
+	}
+	for acao in teclas:
+		if InputMap.has_action(acao):
+			continue
+		InputMap.add_action(acao)
+		for tecla in teclas[acao]:
+			var evento := InputEventKey.new()
+			evento.physical_keycode = tecla
+			InputMap.action_add_event(acao, evento)
+
+
+func _unhandled_input(evento: InputEvent) -> void:
+	if fase != Fase.DIA:
+		return
+	if evento.is_action_pressed("pausar"):
+		pausado = not pausado
+		fase_mudou.emit()
+	elif pausado:
+		return
+	elif evento.is_action_pressed("cuidar"):
+		jogador.apertar_cuidar()
+	elif evento.is_action_pressed("guiar"):
+		jogador.apertar_guia()
+	elif evento.is_action_pressed("encerrar") and pode_encerrar():
+		encerrar_dia()
+
+
+func _process(delta: float) -> void:
+	if fase == Fase.DIA and not pausado and not OS.has_feature("teste"):
+		jogador.comando = Input.get_vector("esquerda", "direita", "cima", "baixo")
+		avancar(delta)
+	_seguir_jogador(1.0 - exp(-8.0 * delta))
+
+
+func _seguir_jogador(peso: float) -> void:
+	var alvo := Vector3(clampf(jogador.position.x, -7, 7), 0, clampf(jogador.position.z, -4.5, 3.5))
+	camera.position = camera.position.lerp(alvo + Vector3(0, 12.5, 9.5), peso)
+	camera.rotation_degrees = Vector3(-53, 0, 0)
+
+
+## Avança a simulação em passos curtos, para um quadro lento não mudar o resultado.
+func avancar(delta: float) -> void:
+	while delta > 0.0 and fase == Fase.DIA:
+		_passo(minf(delta, PASSO_MAXIMO))
+		delta -= PASSO_MAXIMO
+
+
+# --- Fases ---
+
+func novo_jogo() -> void:
+	partida = Partida.nova()
+	preparar()
+
+
+func continuar_jogo() -> void:
+	var salva := Partida.carregar()
+	if salva != null:
+		partida = salva
+	preparar()
+
+
+func preparar() -> void:
+	_limpar_dia()
+	mapa.atualizar(partida)
+	_mudar_fase(Fase.PREPARAR)
+
+
+func abrir_hotel() -> void:
+	mapa.atualizar(partida)
+	relogio = 0.0
+	_chegadas = partida.hospedes()
+	_total_hospedes = _chegadas.size()
+	for funcao in partida.funcionarios:
+		var f := Funcionario.new()
+		f.funcao = funcao
+		f.hotel = self
+		add_child(f)
+		equipe.append(f)
+	_mudar_fase(Fase.DIA)
+
+
+func pode_encerrar() -> bool:
+	return _chegadas.is_empty() and pets.all(func(p: Pet) -> bool: return p.tudo_feito())
+
+
+func encerrar_dia() -> void:
+	var contas: Array[Dictionary] = []
+	var recebido := 0
+	for p in pets:
+		var faltas := p.fechar_conta()
+		var valor := Regras.pagamento(p.hospede, p.satisfacao)
+		recebido += valor
+		contas.append({"hospede": p.hospede, "satisfacao": p.satisfacao, "valor": valor, "faltas": faltas})
+	partida.moedas += recebido
+	var salarios := partida.pagar_salarios()
+	var custo := 0
+	for f in salarios.pagos:
+		custo += Regras.FUNCIONARIOS[f].salario
+	resumo = {"dia": partida.dia, "contas": contas, "recebido": recebido, "salarios": custo, "sairam": salarios.sairam}
+	partida.dia += 1
+	resumo.salvo = partida.salvar()
+	_mudar_fase(Fase.RESUMO)
+
+
+func _mudar_fase(nova: Fase) -> void:
+	fase = nova
+	pausado = false
+	jogador.comando = Vector2.ZERO
+	fase_mudou.emit()
+
+
+func _limpar_dia() -> void:
+	jogador.cancelar()
+	jogador.guiando = null
+	jogador.position = Vector3(-4, 0, 0)
+	for p in pets:
+		p.queue_free()
+	for s in sujeiras:
+		s.queue_free()
+	for f in equipe:
+		f.queue_free()
+	pets.clear()
+	sujeiras.clear()
+	equipe.clear()
+
+
+# --- Simulação ---
+
+func _passo(dt: float) -> void:
+	relogio += dt
+	while not _chegadas.is_empty() and relogio >= 1.0 + Regras.INTERVALO_CHEGADA * (_total_hospedes - _chegadas.size()):
+		_receber(_chegadas.pop_front())
+	jogador.passo(dt)
+	for f in equipe:
+		f.passo(dt)
+	for p in pets:
+		p.passar_tempo(dt, _incomodos(p))
+		p.mover(dt)
+		if p.vai_sujar():
+			_sujar(p)
+		if p.lugar == Pet.Lugar.ESPACO and p.espaco in partida.comedouros and impedimento("comida", p, null) == "":
+			concluir_cuidado("comida", p, null)
+	_atualizar_area(dt)
+	if relogio >= Regras.DURACAO_DIA:
+		encerrar_dia()
+
+
+func _receber(hospede: Dictionary) -> void:
+	var p := Pet.criar(hospede)
+	p.position = Mapa.vaga_recepcao(_total_hospedes - _chegadas.size() - 1)
+	pets.append(p)
+	add_child(p)
+	avisar("%s chegou à recepção" % hospede.nome)
+
+
+func _incomodos(p: Pet) -> float:
+	var perda := 0.0
+	for s in sujeiras:
+		if s.position.distance_to(p.position) < Regras.RAIO_SUJEIRA:
+			perda += Regras.PERDA_SUJEIRA
+	if vizinho_incomoda(p):
+		perda += Regras.PERDA_VIZINHO
+	return perda
+
+
+func vizinho_incomoda(p: Pet) -> bool:
+	if p.lugar != Pet.Lugar.ESPACO:
+		return false
+	for q in pets:
+		if q.lugar == Pet.Lugar.ESPACO and absi(q.espaco - p.espaco) == 1 \
+				and q.hospede.especie != p.hospede.especie \
+				and not mini(p.espaco, q.espaco) in partida.divisorias:
+			return true
+	return false
+
+
+func _sujar(p: Pet) -> void:
+	var s := Node3D.new()
+	var lado := Vector3(randf_range(-0.6, 0.6), 0, randf_range(0.6, 1.0))
+	var lugar := Vector3(p.position.x, 0, p.position.z) + lado
+	if lugar.x < Mapa.AREA.position.x - 1.0:
+		lugar.z = minf(lugar.z, 4.0)  # Nunca atrás da banheira ou do balcão.
+	s.position = mapa.corrigir(lugar, 0.3)
+	if randf() < 0.5:
+		Formas.cilindro(s, 0.38, 0.38, 0.02, Vector3(0, 0.05, 0), Color("e8d44d"))
+		Formas.cilindro(s, 0.2, 0.2, 0.02, Vector3(0.32, 0.05, 0.15), Color("e8d44d"))
+	else:
+		Formas.esfera(s, 0.17, Vector3(0, 0.1, 0), Color("6b4226"), Vector3(1, 0.7, 1))
+		Formas.esfera(s, 0.12, Vector3(0, 0.23, 0), Color("6b4226"), Vector3(1, 0.7, 1))
+		Formas.esfera(s, 0.06, Vector3(0, 0.32, 0), Color("6b4226"))
+	sujeiras.append(s)
+	add_child(s)
+
+
+func pets_na_area() -> Array[Pet]:
+	return pets.filter(func(p: Pet) -> bool: return p.lugar == Pet.Lugar.AREA)
+
+
+func _atualizar_area(dt: float) -> void:
+	var na_area := pets_na_area()
+	for p in na_area:
+		# Quem está se estranhando não brinca.
+		if p.rival == null and p.pendente("brincar"):
+			if p.brincando <= 0.0:
+				p.brincando = Regras.TEMPO_BRINCAR
+			p.brincando -= dt
+			if p.brincando <= 0.0:
+				p.atender("brincar")
+				avisar("%s já brincou e pode voltar" % p.hospede.nome)
+	for i in na_area.size():
+		var a := na_area[i]
+		if a.rival != null:
+			a.conflito -= dt
+			if a.conflito <= 0.0 and a.rival.conflito <= dt:
+				_brigar(a, a.rival)
+			continue
+		for j in range(i + 1, na_area.size()):
+			var b := na_area[j]
+			if a.rival == null and b.rival == null and a.pausa_conflito <= 0.0 and b.pausa_conflito <= 0.0 \
+					and Regras.se_estranham(a.hospede, b.hospede):
+				a.rival = b
+				b.rival = a
+				a.conflito = Regras.AVISO_CONFLITO
+				b.conflito = Regras.AVISO_CONFLITO
+				avisar("%s e %s estão se estranhando!" % [a.hospede.nome, b.hospede.nome])
+
+
+func _brigar(a: Pet, b: Pet) -> void:
+	for p: Pet in [a, b]:
+		p.mudar_satisfacao(-Regras.PERDA_CONFLITO)
+		p.brigas += 1
+		p.pausa_conflito = Regras.PAUSA_CONFLITO
+	_apaziguar(a)
+	avisar("%s e %s ficaram chateados" % [a.hospede.nome, b.hospede.nome])
+
+
+func _apaziguar(p: Pet) -> void:
+	for q: Pet in [p.rival, p]:
+		if q != null:
+			q.rival = null
+			q.conflito = 0.0
+
+
+# --- Guia ---
+
+func guiar(quem: Pessoa, p: Pet) -> bool:
+	if quem.guiando != null or p.guia != null:
+		return false
+	_apaziguar(p)
+	p.brincando = 0.0
+	p.lugar = Pet.Lugar.GUIADO
+	p.guia = quem
+	quem.guiando = p
+	return true
+
+
+func _soltar(quem: Pessoa) -> Pet:
+	var p := quem.guiando
+	quem.guiando = null
+	p.guia = null
+	return p
+
+
+func espaco_livre(i: int, para: Pet) -> bool:
+	return i >= 0 and i < partida.espacos and pets.all(func(p: Pet) -> bool: return p == para or p.espaco != i)
+
+
+func deixar_no_espaco(quem: Pessoa, i: int) -> bool:
+	if quem.guiando == null or not espaco_livre(i, quem.guiando):
+		return false
+	var p := _soltar(quem)
+	p.espaco = i
+	p.lugar = Pet.Lugar.ESPACO
+	if quem == jogador and vizinho_incomoda(p):
+		avisar("%s não gostou do vizinho" % p.hospede.nome)
+	return true
+
+
+func soltar_na_area(quem: Pessoa) -> bool:
+	if quem.guiando == null or pets_na_area().size() >= Regras.LIMITE_AREA:
+		return false
+	var p := _soltar(quem)
+	p.lugar = Pet.Lugar.AREA
+	return true
+
+
+# --- Cuidados ---
+
+func duracao(tipo: String) -> float:
+	var d: float = Regras.DURACAO[tipo]
+	return d * 0.5 if tipo == "banho" and partida.banheira_melhor else d
+
+
+func _racao_de(p: Pet) -> String:
+	return "racao_especial" if p.hospede.especial == "dieta" else "racao"
+
+
+## Por que o cuidado não pode acontecer agora, ou "" se pode.
+func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
+	match tipo:
+		"limpar":
+			return "" if alvo in sujeiras else "Já está limpo"
+		"separar":
+			return "" if alvo.rival != null else "Já estão em paz"
+	if not alvo.pendente(tipo):
+		return "%s não precisa disso agora" % alvo.hospede.nome
+	match tipo:
+		"comida":
+			if alvo.lugar != Pet.Lugar.ESPACO:
+				return "%s só come no próprio espaço" % alvo.hospede.nome
+			if partida.estoque[_racao_de(alvo)] <= 0:
+				return "Acabou a ração especial" if alvo.hospede.especial == "dieta" else "Acabou a ração"
+		"banho":
+			if alvo.guia == null or alvo.guia != quem:
+				return "Leve %s pela guia até a banheira" % alvo.hospede.nome
+			if partida.estoque.xampu <= 0:
+				return "Acabou o xampu"
+			for p in pets:
+				if p != alvo and p.tomando_banho:
+					return "A banheira está ocupada"
+	return ""
+
+
+func pode_cuidar(tipo: String, alvo: Node3D, quem: Pessoa) -> bool:
+	return impedimento(tipo, alvo, quem) == ""
+
+
+func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
+	match tipo:
+		"limpar":
+			sujeiras.erase(alvo)
+			alvo.queue_free()
+			return
+		"separar":
+			guiar(quem, alvo)
+			return
+		"comida":
+			partida.estoque[_racao_de(alvo)] -= 1
+			alvo.comeu_especial = alvo.comeu_especial or alvo.hospede.especial == "dieta"
+		"banho":
+			partida.estoque.xampu -= 1
+	alvo.atender(tipo)
+
+
+func avisar(texto: String) -> void:
+	aviso.emit(texto)

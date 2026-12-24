@@ -1,0 +1,73 @@
+name: Testar e publicar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT: 4.8-stable
+  MODELOS: 4.8.stable
+
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: godot
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT }}-web
+      - name: Baixar o Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/$GODOT"
+          mkdir -p baixados ~/godot ~/.local/share/godot/export_templates/$MODELOS
+          cd baixados
+          curl -fsSLO "$base/Godot_v${GODOT}_linux.x86_64.zip"
+          curl -fsSLO "$base/Godot_v${GODOT}_export_templates.tpz"
+          curl -fsSL "$base/SHA512-SUMS.txt" | grep -E " Godot_v${GODOT}_(linux.x86_64.zip|export_templates.tpz)$" | sha512sum -c -
+          unzip -q "Godot_v${GODOT}_linux.x86_64.zip"
+          mv "Godot_v${GODOT}_linux.x86_64" ~/godot/godot
+          unzip -jq "Godot_v${GODOT}_export_templates.tpz" templates/version.txt 'templates/web_nothreads_*.zip' \
+            -d ~/.local/share/godot/export_templates/$MODELOS
+          cd .. && rm -r baixados
+      - name: Importar
+        run: ~/godot/godot --headless --import
+      - name: Testar as regras
+        run: ~/godot/godot --headless -s res://testes/testes.gd
+      - name: Exportar para a web
+        run: |
+          mkdir -p construido/web
+          ~/godot/godot --headless --export-release "Web"
+          test -s construido/web/index.pck
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: construido/web
+
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    needs: construir
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pagina.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: pagina

@@ -1,0 +1,148 @@
+extends Node
+## Joga sozinho, usando os mesmos comandos do jogador. Só entra na exportação de teste.
+
+var hotel: Hotel
+var descuidado := false
+var _plano: Array[Dictionary] = []
+var _parado := 0.0
+var _ultimo := Vector3.ZERO
+
+
+func _init(do_hotel: Hotel) -> void:
+	hotel = do_hotel
+
+
+func _ready() -> void:
+	var salva := Partida.carregar()
+	print("ROBO jogo salvo: %s" % ("nenhum" if salva == null else "dia %d, %d moedas" % [salva.dia, salva.moedas]))
+
+
+func _process(_delta: float) -> void:
+	match hotel.fase:
+		Hotel.Fase.TITULO:
+			hotel.novo_jogo()
+		Hotel.Fase.PREPARAR:
+			comprar()
+			print("ROBO dia %d abre: %s" % [hotel.partida.dia, JSON.stringify(hotel.partida.para_dados())])
+			hotel.abrir_hotel()
+		Hotel.Fase.DIA:
+			# Um segundo de jogo por quadro, decidindo a cada passo da simulação.
+			for i in 30:
+				if hotel.fase == Hotel.Fase.DIA:
+					decidir(Hotel.PASSO_MAXIMO)
+					hotel.avancar(Hotel.PASSO_MAXIMO)
+		Hotel.Fase.RESUMO:
+			print("ROBO dia %d fim: recebido=%d caixa=%d salvo=%s" % [hotel.resumo.dia, hotel.resumo.recebido, hotel.partida.moedas, hotel.resumo.salvo])
+			if hotel.resumo.dia >= 3:
+				print("ROBO terminou")
+				set_process(false)
+			else:
+				hotel.preparar()
+
+
+func comprar() -> void:
+	var j := hotel.partida
+	var n := j.necessidade()
+	for tipo in n:
+		j.comprar_suprimento(tipo, maxi(0, n[tipo] - j.estoque[tipo]))
+	if j.dia == 2:
+		j.contratar("limpeza")
+		j.comprar_banheira()
+	elif j.dia >= 3:
+		j.contratar("monitor")
+		if j.moedas > 400:
+			j.comprar_espaco()
+
+
+func decidir(dt: float) -> void:
+	var eu := hotel.jogador
+	eu.comando = Vector2.ZERO
+	if eu.ocupada():
+		return
+	if hotel.pode_encerrar():
+		hotel.encerrar_dia()
+		return
+	if _plano.is_empty():
+		_planejar()
+	if _plano.is_empty():
+		return
+	var p := _plano[0]
+	if p.has("alvo") and (not is_instance_valid(p.alvo) or p.alvo.guia not in [null, eu] if p.get("alvo") is Pet else not is_instance_valid(p.get("alvo"))):
+		_plano.clear()
+		return
+	var ponto: Vector3 = p.alvo.position if p.has("alvo") else p.ponto
+	var falta := Vector2(ponto.x - eu.position.x, ponto.z - eu.position.z)
+	if falta.length() > (1.4 if p.has("alvo") else 0.35):
+		var mira := Mapa.desvio(eu.position, ponto) - eu.position
+		eu.comando = Vector2(mira.x, mira.z).normalized()
+		_parado = _parado + dt if eu.position.distance_to(_ultimo) < 0.001 else 0.0
+		_ultimo = eu.position
+		if _parado > 3.0:
+			push_error("ROBO preso em %s indo para %s" % [eu.position, ponto])
+			_plano.clear()
+			_parado = 0.0
+		return
+	_plano.pop_front()
+	if p.tecla == "E":
+		eu.apertar_cuidar()
+	else:
+		eu.apertar_guia()
+
+
+func _planejar() -> void:
+	var eu := hotel.jogador
+	if eu.guiando != null:
+		var g := eu.guiando
+		if g.pendente("banho") and hotel.partida.estoque.xampu > 0 and not hotel.pets.any(func(q: Pet) -> bool: return q.tomando_banho):
+			_plano = [{"ponto": Mapa.PONTO_BANHO, "tecla": "E"}]
+		elif g.pendente("brincar") and _cabe_na_area(g):
+			_plano = [{"ponto": Vector3(6.5, 0, 3.5), "tecla": "Q"}]
+		else:
+			_plano = [{"ponto": _entrada(g.espaco if g.espaco >= 0 else _escolher_espaco(g)), "tecla": "Q"}]
+		return
+	if descuidado:
+		# Junta todos na área comum e ignora o resto.
+		for p in hotel.pets:
+			if p.lugar == Pet.Lugar.RECEPCAO and hotel.pets_na_area().size() < Regras.LIMITE_AREA:
+				_plano = [{"alvo": p, "tecla": "Q"}, {"ponto": Vector3(6.5, 0, 3.5), "tecla": "Q"}]
+				return
+		return
+	for p in hotel.pets:
+		if p.lugar == Pet.Lugar.RECEPCAO and p.guia == null:
+			_plano = [{"alvo": p, "tecla": "Q"}]
+			return
+	for p in hotel.pets:
+		if p.guia == null and (p.rival != null or (p.lugar == Pet.Lugar.AREA and not p.pendente("brincar"))):
+			_plano = [{"alvo": p, "tecla": "Q" if p.rival == null else "E"}]
+			return
+	for p in hotel.pets:
+		if p.lugar != Pet.Lugar.ESPACO:
+			continue
+		if hotel.pode_cuidar("comida", p, eu) or hotel.pode_cuidar("remedio", p, eu):
+			_plano = [{"alvo": p, "tecla": "E"}]
+			return
+		if (p.pendente("banho") and hotel.partida.estoque.xampu > 0) or (p.pendente("brincar") and _cabe_na_area(p)):
+			_plano = [{"alvo": p, "tecla": "Q"}]
+			return
+	if not hotel.sujeiras.is_empty():
+		_plano = [{"alvo": hotel.sujeiras[0], "tecla": "E"}]
+
+
+func _cabe_na_area(p: Pet) -> bool:
+	var na_area := hotel.pets_na_area()
+	return na_area.size() < Regras.LIMITE_AREA and na_area.all(func(q: Pet) -> bool: return not Regras.se_estranham(p.hospede, q.hospede))
+
+
+func _entrada(i: int) -> Vector3:
+	return Vector3(Mapa.centro_espaco(i).x, 0, Mapa.CORREDOR - 0.3)
+
+
+## Cães pela esquerda, gatos pela direita.
+func _escolher_espaco(p: Pet) -> int:
+	var ordem := range(hotel.partida.espacos)
+	if p.hospede.especie == "gato":
+		ordem.reverse()
+	for i in ordem:
+		if hotel.espaco_livre(i, p):
+			return i
+	return -1
