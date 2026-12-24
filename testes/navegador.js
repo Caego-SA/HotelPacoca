@@ -11,7 +11,7 @@ const path = require("path");
 const { chromium } = require("playwright");
 
 const RAIZ = path.join(__dirname, "..", "construido");
-const LIMITE_ROBO = 240_000;
+const LIMITE_ROBO = 480_000;
 const LIMITE_ABRIR = 90_000;
 const RUIDO = /AudioContext was not allowed to start|GPU stall due to ReadPixels/;
 const TIPOS = {
@@ -134,7 +134,8 @@ async function main() {
 	});
 	try {
 		// Cada teste tem o próprio contexto, então um não vê o jogo salvo do outro.
-		const novo = () => navegador.newContext({ viewport: { width: 640, height: 360 } });
+		// A tela é pequena porque, sem placa de vídeo, desenhar é o que mais demora.
+		const novo = () => navegador.newContext({ viewport: { width: 320, height: 180 } });
 		await Promise.all([testarRobo(await novo(), base), testarPublicado(await novo(), base)]);
 		console.log("O jogo passou no navegador.");
 	} finally {
