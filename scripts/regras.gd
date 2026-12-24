@@ -42,7 +42,7 @@ const TEMPO_BRINCAR := 12.0
 
 const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2}
 const FATOR_FUNCIONARIO := 1.6
-const VELOCIDADE_JOGADOR := 6.0
+const VELOCIDADE_JOGADOR := 4.5
 const FATOR_TENIS := 1.25
 const VELOCIDADE_FUNCIONARIO := 3.0
 
