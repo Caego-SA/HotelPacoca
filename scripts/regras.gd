@@ -24,7 +24,7 @@ const FATOR_VIP := 2.0
 const CHANCE_VIP := 0.2
 
 const SATISFACAO_INICIAL := 70.0
-const GANHO := {"comida": 8.0, "banho": 10.0, "brincar": 10.0, "remedio": 5.0, "petisco": 12.0}
+const GANHO := {"comida": 8.0, "banho": 10.0, "brincar": 10.0, "remedio": 5.0, "petisco": 12.0, "carinho": 4.0}
 const GANHO_BRINCAR_BRINCALHAO := 18.0
 const TOLERANCIA_PEDIDO := 35.0
 const PERDA_PEDIDO := 0.12
@@ -40,11 +40,44 @@ const AVISO_CONFLITO_MUSICA := 10.0
 const PAUSA_CONFLITO := 12.0
 const TEMPO_BRINCAR := 12.0
 
-const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4}
+const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2}
 const FATOR_FUNCIONARIO := 1.6
 const VELOCIDADE_JOGADOR := 6.0
 const FATOR_TENIS := 1.25
 const VELOCIDADE_FUNCIONARIO := 3.0
+
+## Acontecimentos: do dia 2 em diante, cada ciclo passa por todos, em ordem sorteada.
+const EVENTOS := {
+	"calmo": {"nome": "Dia tranquilo", "faz": "Tudo como de costume."},
+	"sol": {"nome": "Dia de sol", "faz": "Brincar agrada muito mais."},
+	"chuva": {"nome": "Dia de chuva", "faz": "Os pets sujam mais, e o banho agrada muito mais."},
+	"festa": {"nome": "Festa na área comum", "faz": "Cabem 5 pets, e cada brincadeira rende 10 moedas."},
+	"feira": {"nome": "Dia de feira", "faz": "Suprimentos pela metade do preço."},
+	"fiscal": {"nome": "Visita do fiscal", "faz": "Termine o dia sem sujeira e ganhe 80 moedas."},
+}
+const GANHO_EVENTO := {"sol": {"brincar": 10.0}, "chuva": {"banho": 10.0}}
+const LIMITE_AREA_FESTA := 5
+const MOEDAS_FESTA := 10
+const MOEDAS_FISCAL := 80
+const REPUTACAO_FISCAL := 3
+## Segundos depois da chegada em que cada pet suja de novo nos dias de chuva.
+const SUJEIRA_CHUVA := 220.0
+
+## Amizade: um coração por estadia muito satisfeita, e outro para quem ganhou todos os carinhos.
+const CORACOES_MAXIMO := 5
+const CARINHOS_POR_DIA := 3
+const PAUSA_CARINHO := 30.0
+const GORJETA_POR_CORACAO := 0.04
+const PRESENTE_MELHOR_AMIGO := 50
+const CHANCE_VOLTAR := 0.35
+## Enfeites que o álbum libera pela soma de corações.
+const PREMIOS_ALBUM := {
+	"bandeirinhas": {"nome": "Bandeirinhas no jardim", "coracoes": 5},
+	"canteiro": {"nome": "Canteiro de girassóis", "coracoes": 15},
+	"lampioes": {"nome": "Lampiões na entrada", "coracoes": 30},
+	"arco": {"nome": "Arco de flores no portão", "coracoes": 60},
+	"coreto": {"nome": "Casinha dourada no jardim", "coracoes": 100},
+}
 
 const FUNCIONARIOS := {
 	"tratador": {"nome": "Tratador", "salario": 40, "faz": "serve comida"},
@@ -87,22 +120,62 @@ const NOME_PEDIDO := {"comida": "comida", "banho": "banho", "brincar": "brincar"
 const NOMES := [
 	"Thor", "Mel", "Luna", "Bidu", "Nina", "Fred", "Amora", "Simba", "Pipoca", "Tobias",
 	"Jade", "Farofa", "Cacau", "Romeu", "Pingo", "Lola", "Biscoito", "Frida", "Tapioca", "Chico",
+	"Jujuba", "Bento", "Pudim", "Kiara", "Floco", "Dengo", "Mingau", "Zeca", "Belinha", "Quindim",
 ]
 
 
-## Os hóspedes dependem só da semente e do dia: recarregar a página não os troca.
-static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := false) -> Array[Dictionary]:
+static func evento(semente: int, dia: int) -> String:
+	if dia < 2:
+		return "calmo"
+	var tamanho := EVENTOS.size()
+	@warning_ignore("integer_division")
+	var ciclo := (dia - 2) / tamanho
+	var ordem := _ordem_eventos(semente, ciclo)
+	# O mesmo acontecimento não cai em dois dias seguidos na troca de ciclo.
+	# Trocar só os dois primeiros mantém o último, que o ciclo seguinte consulta.
+	if ciclo > 0 and ordem[0] == _ordem_eventos(semente, ciclo - 1)[-1]:
+		ordem.insert(1, ordem.pop_front())
+	return ordem[(dia - 2) % tamanho]
+
+
+static func _ordem_eventos(semente: int, ciclo: int) -> Array:
+	var sorteio := RandomNumberGenerator.new()
+	sorteio.seed = hash(["evento", semente, ciclo])
+	var restam := EVENTOS.keys()
+	var ordem := []
+	while not restam.is_empty():
+		ordem.append(restam.pop_at(sorteio.randi_range(0, restam.size() - 1)))
+	return ordem
+
+
+## Os hóspedes dependem só da semente, do dia e dos clientes: recarregar a página não os troca.
+## `clientes` guarda quem já veio, pelo nome: o mesmo nome é sempre o mesmo pet.
+static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := false, clientes := {}) -> Array[Dictionary]:
 	var sorteio := RandomNumberGenerator.new()
 	sorteio.seed = hash([semente, dia])
 	var nomes := NOMES.duplicate()
 	var lista: Array[Dictionary] = []
 	for i in quantidade:
 		var nome: String = nomes.pop_at(sorteio.randi_range(0, nomes.size() - 1))
+		# Um sorteio à parte, para os clientes não mudarem o resto da estadia.
+		var volta := RandomNumberGenerator.new()
+		volta.seed = hash([semente, dia, i, "volta"])
+		if volta.randf() < CHANCE_VOLTAR and not clientes.has(nome):
+			var amigos := clientes.keys().filter(func(c: String) -> bool:
+				return c in nomes and clientes[c].coracoes > 0 and clientes[c].ultimo < dia - 1)
+			amigos.sort()  # O jogo salvo não guarda a ordem de chegada.
+			if not amigos.is_empty():
+				nomes.append(nome)
+				nome = amigos[volta.randi_range(0, amigos.size() - 1)]
+				nomes.erase(nome)
 		var t := sorteio.randf()
 		var temperamento := "calmo" if t < 0.5 else ("brincalhao" if t < 0.8 else "territorial")
 		var especial := ""
 		if dia >= DIA_ESPECIAIS and sorteio.randf() < 0.25:
 			especial = "remedio" if sorteio.randf() < 0.5 else "dieta"
+		var cliente: Dictionary = clientes.get(nome, {})
+		temperamento = cliente.get("temperamento", temperamento)
+		especial = cliente.get("especial", especial)
 		var pedidos: Array[Dictionary] = [
 			_pedido("comida", sorteio.randf_range(10, 25)),
 			_pedido("banho", sorteio.randf_range(40, 130)),
@@ -118,10 +191,12 @@ static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := f
 		var pelo := sorteio.randi_range(0, 4)
 		lista.append({
 			"nome": nome,
-			"especie": especie,
+			"visitas": cliente.get("visitas", 0),
+			"coracoes": cliente.get("coracoes", 0),
+			"especie": cliente.get("especie", especie),
 			"temperamento": temperamento,
 			"especial": especial,
-			"pelo": pelo,
+			"pelo": cliente.get("pelo", pelo),
 			"vip": sorteio.randf() < CHANCE_VIP and com_vip,
 			"pedidos": pedidos,
 			"sujeiras": sujeiras,
@@ -149,7 +224,8 @@ static func diaria(hospede: Dictionary, itens: Array = []) -> int:
 static func pagamento(hospede: Dictionary, satisfacao: float, itens: Array = []) -> int:
 	var base := diaria(hospede, itens)
 	if satisfacao >= 80.0:
-		return roundi(base * (1.3 if "vasos" in itens else 1.2))
+		var gorjeta: float = (0.3 if "vasos" in itens else 0.2) + GORJETA_POR_CORACAO * hospede.get("coracoes", 0)
+		return roundi(base * (1.0 + gorjeta))
 	if satisfacao >= 50.0:
 		return base
 	return roundi(base * 0.5)

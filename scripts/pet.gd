@@ -24,6 +24,10 @@ var pausa_conflito := 0.0
 var brigas := 0
 var comeu_especial := false
 var ganhou_petisco := false
+var carinhos := 0
+var pausa_carinho := 0.0
+## Lugar na recepção para onde caminha ao chegar.
+var vaga := Vector3.ZERO
 ## Multiplica as perdas; as caminhas macias o reduzem.
 var conforto := 1.0
 var _sujeiras: Array = []
@@ -62,13 +66,14 @@ func tudo_feito() -> bool:
 
 
 ## Devolve quanta satisfação o cuidado rendeu.
-func atender(tipo: String) -> float:
+func atender(tipo: String, extra := 0.0) -> float:
 	for p in hospede.pedidos:
 		if p.tipo == tipo and p.estado == "pendente":
 			p.estado = "feito"
 			var ganho: float = Regras.GANHO[tipo]
 			if tipo == "brincar" and hospede.temperamento == "brincalhao":
 				ganho = Regras.GANHO_BRINCAR_BRINCALHAO
+			ganho += extra
 			mudar_satisfacao(ganho)
 			return ganho
 	return 0.0
@@ -82,6 +87,7 @@ func mudar_satisfacao(valor: float) -> void:
 func passar_tempo(dt: float, incomodos: float) -> void:
 	tempo += dt
 	pausa_conflito = maxf(0.0, pausa_conflito - dt)
+	pausa_carinho = maxf(0.0, pausa_carinho - dt)
 	var perda := incomodos
 	if lugar == Lugar.RECEPCAO and tempo > Regras.TOLERANCIA_PEDIDO:
 		perda += Regras.PERDA_PEDIDO
@@ -95,6 +101,10 @@ func passar_tempo(dt: float, incomodos: float) -> void:
 	if hospede.temperamento == "calmo":
 		perda *= Regras.FATOR_CALMO
 	mudar_satisfacao(-perda * conforto * dt)
+
+
+func aceita_carinho() -> bool:
+	return carinhos < Regras.CARINHOS_POR_DIA and pausa_carinho <= 0.0 and rival == null and not tomando_banho
 
 
 func vai_sujar() -> bool:
@@ -131,6 +141,8 @@ func mover(dt: float) -> void:
 		if d.length() > 1.0:
 			position += d.normalized() * (d.length() - 1.0) * minf(1.0, dt * 10.0)
 		position.y = 0
+	elif lugar == Lugar.RECEPCAO:
+		position = position.move_toward(vaga, dt * 3.0)
 	elif lugar == Lugar.ESPACO:
 		position = position.move_toward(Mapa.centro_espaco(espaco) + Vector3(0.4, 0.1, -0.1), dt * 3.0)
 	elif lugar == Lugar.AREA:

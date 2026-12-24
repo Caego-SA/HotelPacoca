@@ -14,12 +14,15 @@ var _raiz: Control
 var _tela: Control
 var _hud: Control
 var _relogio: Label
-var _estado: Label
+## Quantidades no alto da tela: tipo -> Label.
+var _quantias := {}
+var _evento: Label
 var _dica: Label
 var _ficha: PanelContainer
 var _ficha_texto: Label
 var _avisos: VBoxContainer
-var _objetivos: Label
+## Linhas dos objetivos: {texto, barra}.
+var _objetivos: Array[Dictionary] = []
 var _nivel: Label
 var _reputacao: ProgressBar
 var _rolagem := 0.0
@@ -87,12 +90,26 @@ func _montar_hud() -> void:
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_raiz.add_child(_hud)
 	_relogio = _painel_fixo(Control.PRESET_TOP_LEFT, 24)
-	_estado = _painel_fixo(Control.PRESET_TOP_RIGHT, 18)
+	var alto: PanelContainer = _painel_fixo(Control.PRESET_TOP_RIGHT, 18).get_parent()
+	alto.get_child(0).queue_free()
+	var quantias := _linha(alto, 6)
+	for tipo in Icone.CORES:
+		quantias.add_child(Icone.criar(tipo))
+		_quantias[tipo] = _rotulo(quantias, "", 20)
+		_quantias[tipo].custom_minimum_size.x = 34
 	var esquerda := _empilhar(_relogio)
 	_nivel = _rotulo(esquerda, "", 16, DESTAQUE)
 	_reputacao = _barra_reputacao(esquerda)
-	_objetivos = _painel_fixo(Control.PRESET_BOTTOM_RIGHT, 15)
-	_objetivos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_evento = _rotulo(esquerda, "", 15, SUAVE)
+	var canto: PanelContainer = _painel_fixo(Control.PRESET_BOTTOM_RIGHT, 15).get_parent()
+	canto.get_child(0).queue_free()
+	var metas := _coluna(canto, 3)
+	metas.custom_minimum_size.x = 270
+	for i in Objetivos.ATIVOS:
+		var texto := _rotulo(metas, "", 15)
+		var barra := _barra(metas, Color("4f9d69"))
+		barra.custom_minimum_size.y = 6
+		_objetivos.append({"texto": texto, "barra": barra})
 	_dica = _painel_fixo(Control.PRESET_CENTER_BOTTOM, 20)
 	_ficha_texto = _painel_fixo(Control.PRESET_BOTTOM_LEFT, 17)
 	_ficha = _ficha_texto.get_parent()
@@ -137,16 +154,23 @@ func _process(_delta: float) -> void:
 	_relogio.text = "Dia %d   %02d:%02d" % [hotel.partida.dia, 8 + minutos / 60, minutos % 60 / 10 * 10]
 	_relogio.add_theme_color_override("font_color", DESTAQUE if hotel.relogio > Regras.DURACAO_DIA - 45.0 else TINTA)
 	var e := hotel.partida.estoque
-	_estado.text = "%d moedas   Ração %d   Especial %d   Xampu %d" % [hotel.partida.moedas, e.racao, e.racao_especial, e.xampu]
-	if hotel.partida.liberado("petisco"):
-		_estado.text += "   Petisco %d" % e.petisco
+	for tipo in _quantias:
+		var n: int = hotel.partida.moedas if tipo == "moeda" else e[tipo]
+		_quantias[tipo].text = str(n)
+		_quantias[tipo].add_theme_color_override("font_color", TINTA if n > 0 else TRANCADO)
+	var acontece := hotel.partida.evento()
+	_evento.visible = acontece != "calmo"
+	_evento.text = Regras.EVENTOS[acontece].nome
+	if acontece == "fiscal":
+		_evento.text += "\nSujeiras no hotel: %d" % hotel.sujeiras.size()
 	_nivel.text = "Nível %d" % hotel.partida.nivel
 	_reputacao.max_value = Regras.reputacao_do_nivel(hotel.partida.nivel)
 	_reputacao.value = hotel.partida.reputacao
-	var metas: Array[String] = []
-	for o in hotel.partida.objetivos:
-		metas.append("%s   %d/%d" % [Objetivos.texto(o), mini(o.feito, o.meta), o.meta])
-	_objetivos.text = "\n".join(metas)
+	for i in _objetivos.size():
+		var o := hotel.partida.objetivos[i]
+		_objetivos[i].texto.text = "%s   %d/%d" % [Objetivos.texto(o), mini(o.feito, o.meta), o.meta]
+		_objetivos[i].barra.max_value = o.meta
+		_objetivos[i].barra.value = o.feito
 
 	var linhas: Array[String] = []
 	var cuidar := hotel.jogador.opcao_cuidar()
@@ -174,6 +198,9 @@ func _process(_delta: float) -> void:
 func _descrever(p: Pet) -> String:
 	var h := p.hospede
 	var t := "%s\n%s %s\nSatisfação %d" % [h.nome, Regras.NOME_ESPECIE[h.especie].capitalize(), Regras.NOME_TEMPERAMENTO[h.temperamento], roundi(p.satisfacao)]
+	if h.coracoes > 0:
+		t += "\nAmizade %d de %d" % [h.coracoes, Regras.CORACOES_MAXIMO]
+	t += "\nCarinhos hoje: %d de %d" % [p.carinhos, Regras.CARINHOS_POR_DIA]
 	if h.vip:
 		t += "\nHóspede VIP: paga em dobro"
 	if h.especial != "":
@@ -332,7 +359,7 @@ func _ajuda(pai: Control) -> void:
 	pai.add_child(g)
 	for par in [
 		["WASD ou setas", "Andar"],
-		["E ou espaço", "Cuidar: comida, banho, remédio, limpeza, separar"],
+		["E ou espaço", "Cuidar: comida, banho, remédio, limpeza, separar, carinho"],
 		["Q", "Pegar o pet pela guia, ou deixá-lo no lugar"],
 		["R", "Dar um petisco, quando tiver"],
 		["Esc ou P", "Pausar"],
@@ -340,7 +367,7 @@ func _ajuda(pai: Control) -> void:
 	]:
 		_rotulo(g, par[0], 17, DESTAQUE)
 		_rotulo(g, par[1], 17)
-	_rotulo(pai, "Coleira azul: calmo. Amarela: brincalhão. Vermelha: territorial.\nCães e gatos se estranham, e um territorial se estranha com qualquer um.", 16, SUAVE)
+	_rotulo(pai, "Coleira azul: calmo. Amarela: brincalhão. Vermelha: territorial.\nCães e gatos se estranham, e um territorial se estranha com qualquer um.\nPets muito satisfeitos viram amigos, voltam outros dias e dão gorjetas maiores.", 16, SUAVE)
 
 
 func _botoes_som(pai: Control) -> void:
@@ -385,7 +412,15 @@ func _tela_preparar() -> void:
 	var v := _janela(1180)
 	var topo := _linha(v, 24)
 	_esticar(_rotulo(topo, "Dia %d: preparar o hotel" % j.dia, 30))
+	_botao(topo, "Álbum de hóspedes: %d de %d" % [j.clientes.size(), Regras.NOMES.size()], _abrir_album)
 	_rotulo(topo, "%d moedas" % j.moedas, 30, DESTAQUE)
+	var hoje: Dictionary = Regras.EVENTOS[j.evento()]
+	var faixa := PanelContainer.new()
+	faixa.add_theme_stylebox_override("panel", _caixa(Color("f6e3bd"), 8, 10))
+	v.add_child(faixa)
+	var frase := _linha(faixa, 12)
+	_rotulo(frase, hoje.nome, 20, DESTAQUE)
+	_rotulo(frase, hoje.faz, 17)
 
 	var colunas := _linha(v, 28)
 	var esquerda := _coluna(colunas, 6)
@@ -393,16 +428,19 @@ func _tela_preparar() -> void:
 	_rotulo(esquerda, "Hotel nível %d" % j.nivel, 20, DESTAQUE)
 	_barra_reputacao(esquerda)
 	_rotulo(esquerda, _proximo_nivel(), 14, SUAVE).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_rotulo(esquerda, "Objetivos", 20, DESTAQUE)
+	_rotulo(esquerda, "Objetivos (prêmio em moedas)", 20, DESTAQUE)
 	for o in j.objetivos:
-		var texto := _rotulo(esquerda, Objetivos.texto(o), 16)
-		texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_rotulo(esquerda, "%d de %d, vale %d moedas" % [mini(o.feito, o.meta), o.meta, o.moedas], 14, SUAVE)
+		var meta := _linha(esquerda, 6)
+		_esticar(_rotulo(meta, Objetivos.texto(o), 15)).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_rotulo(meta, "%d de %d, +%d" % [mini(o.feito, o.meta), o.meta, o.moedas], 14, SUAVE)
 	_rotulo(esquerda, "Chegam hoje", 20, DESTAQUE)
 	var chegam := _coluna(esquerda, 0)
 	for h in j.hospedes():
 		var extra: String = "" if h.especial == "" else ", " + Regras.NOME_ESPECIAL[h.especial]
-		_rotulo(chegam, "%s (%s%s%s)" % [h.nome, Regras.NOME_ESPECIE[h.especie], ", VIP" if h.vip else "", extra], 15)
+		var linha := _linha(chegam, 6)
+		_rotulo(linha, "%s (%s%s%s)" % [h.nome, Regras.NOME_ESPECIE[h.especie], ", VIP" if h.vip else "", extra], 15)
+		if h.coracoes > 0:
+			_coracoes(linha, h.coracoes, 14)
 
 	var meio := _coluna(colunas, 6)
 	_esticar(meio)
@@ -412,8 +450,9 @@ func _tela_preparar() -> void:
 		if not j.liberado(tipo):
 			_bloqueado(meio, NOME_SUPRIMENTO[tipo], Regras.nivel_de(tipo))
 			continue
-		var preco: int = Regras.PRECO_SUPRIMENTO[tipo]
+		var preco := j.preco_suprimento(tipo)
 		var l := _linha(meio)
+		l.add_child(Icone.criar(tipo))
 		var nome := _coluna(l, 0)
 		_esticar(nome)
 		_rotulo(nome, "%s: %d" % [NOME_SUPRIMENTO[tipo], j.estoque[tipo]])
@@ -442,7 +481,7 @@ func _tela_preparar() -> void:
 	_esticar(direita)
 	_rotulo(direita, "Melhorias", 20, DESTAQUE)
 	var rolo := ScrollContainer.new()
-	rolo.custom_minimum_size.y = 440
+	rolo.custom_minimum_size.y = 400
 	rolo.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	direita.add_child(rolo)
 	var lista := _coluna(rolo, 8)
@@ -459,6 +498,69 @@ func _tela_preparar() -> void:
 	var abrir := _botao(v, "Abrir o hotel", hotel.abrir_hotel)
 	abrir.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_principal(abrir)
+
+
+## Corações cheios e vazios de uma amizade.
+func _coracoes(pai: Control, cheios: int, tamanho: float) -> void:
+	var l := _linha(pai, 1)
+	for i in Regras.CORACOES_MAXIMO:
+		var c := TextureRect.new()
+		c.texture = load("res://arte/particulas/coracao.png")
+		c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		c.custom_minimum_size = Vector2.ONE * tamanho
+		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		c.modulate = Color("e8476c") if i < cheios else Color("e3d3b8")
+		l.add_child(c)
+
+
+## O álbum fica por cima da preparação; fechar volta para ela.
+func _abrir_album() -> void:
+	_tela.queue_free()
+	var j := hotel.partida
+	var v := _janela(1180)
+	var topo := _linha(v, 24)
+	_esticar(_rotulo(topo, "Álbum de hóspedes", 30))
+	_rotulo(topo, "%d corações" % j.total_coracoes(), 24, DESTAQUE)
+	_rotulo(v, "Termine o dia com o pet acima de 80 de satisfação para ganhar um coração, ou dois se ele ganhou %d carinhos.\nCada coração aumenta a gorjeta, e um melhor amigo deixa um presente de %d moedas." % [Regras.CARINHOS_POR_DIA, Regras.PRESENTE_MELHOR_AMIGO], 15, SUAVE)
+	var g := GridContainer.new()
+	g.columns = 6
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	v.add_child(g)
+	for nome in Regras.NOMES:
+		var c: Dictionary = j.clientes.get(nome, {})
+		var cartao := PanelContainer.new()
+		cartao.custom_minimum_size = Vector2(182, 66)
+		cartao.add_theme_stylebox_override("panel", _caixa(Color("f6e3bd") if not c.is_empty() else Color("f4ead8"), 6, 10))
+		g.add_child(cartao)
+		var l := _linha(cartao, 8)
+		if c.is_empty():
+			var falta := _rotulo(l, "Ainda não veio", 14, TRANCADO)
+			_esticar(falta).size_flags_vertical = Control.SIZE_EXPAND_FILL
+			falta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			falta.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			continue
+		var retrato := TextureRect.new()
+		retrato.texture = load("res://arte/retratos/%s_%d.png" % [c.especie, c.pelo])
+		retrato.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		retrato.custom_minimum_size = Vector2(54, 54)
+		l.add_child(retrato)
+		var textos := _coluna(l, 1)
+		_rotulo(textos, nome, 17)
+		_coracoes(textos, c.coracoes, 17)
+	_rotulo(v, _proximo_enfeite(), 17, DESTAQUE)
+	var b := _botao(v, "Voltar", _trocar_tela)
+	_principal(b)
+	b.grab_focus.call_deferred()
+
+
+func _proximo_enfeite() -> String:
+	var total := hotel.partida.total_coracoes()
+	for id in Regras.PREMIOS_ALBUM:
+		var premio: Dictionary = Regras.PREMIOS_ALBUM[id]
+		if total < premio.coracoes:
+			return "Próximo enfeite: %s, com %d corações (faltam %d)" % [premio.nome, premio.coracoes, premio.coracoes - total]
+	return "Todos os enfeites do álbum já estão no hotel."
 
 
 func _melhorias(pai: Control) -> void:
@@ -499,14 +601,20 @@ func _bloqueado(pai: Control, nome: String, nivel: int) -> void:
 
 
 func _barra_reputacao(pai: Control) -> ProgressBar:
+	var b := _barra(pai, Color("e0a526"))
+	b.max_value = Regras.reputacao_do_nivel(hotel.partida.nivel)
+	b.value = hotel.partida.reputacao
+	return b
+
+
+func _barra(pai: Control, cor: Color) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.show_percentage = false
 	b.custom_minimum_size.y = 12
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_theme_stylebox_override("background", _caixa(Color("ead9bb"), 0, 6))
-	b.add_theme_stylebox_override("fill", _caixa(Color("e0a526"), 0, 6))
-	b.max_value = Regras.reputacao_do_nivel(hotel.partida.nivel)
-	b.value = hotel.partida.reputacao
+	b.add_theme_stylebox_override("fill", _caixa(cor, 0, 6))
+	b.step = 0.01
 	pai.add_child(b)
 	return b
 
@@ -533,20 +641,34 @@ func _tela_resumo() -> void:
 	var v := _janela(760)
 	_rotulo(v, "Fim do dia %d" % r.dia, 32)
 	var g := GridContainer.new()
-	g.columns = 4
+	g.columns = 5
 	g.add_theme_constant_override("h_separation", 24)
 	v.add_child(g)
-	for titulo in ["Pet", "Satisfação", "Pagou", "O que faltou"]:
+	for titulo in ["Pet", "Satisfação", "Pagou", "Amizade", "O que faltou"]:
 		_rotulo(g, titulo, 15, SUAVE)
 	for conta in r.contas:
 		_rotulo(g, "%s (%s)" % [conta.hospede.nome, Regras.NOME_ESPECIE[conta.hospede.especie]])
 		_rotulo(g, str(roundi(conta.satisfacao)), 18, Baloes.cor_satisfacao(conta.satisfacao).darkened(0.15))
 		_rotulo(g, str(conta.valor))
+		_coracoes(g, conta.amizade, 18)
 		var faltas := _rotulo(g, ", ".join(conta.faltas) if not conta.faltas.is_empty() else "nada", 16)
 		faltas.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_esticar(faltas)
 	_rotulo(v, "Recebido: %d     Salários: %d     Em caixa: %d moedas" % [r.recebido, r.salarios, hotel.partida.moedas], 20, DESTAQUE)
-	var cumpridos := _coluna(v, 0)
+	# Em um dia cheio de conquistas, a lista rola em vez de passar da tela.
+	var quantas: int = int(r.fiscal != "") + int(not r.amigos.is_empty()) + r.enfeites.size() + r.cumpridos.size()
+	var rolo := ScrollContainer.new()
+	rolo.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rolo.custom_minimum_size.y = mini(quantas, 5) * 23
+	rolo.visible = quantas > 0
+	v.add_child(rolo)
+	var cumpridos := _coluna(rolo, 0)
+	if r.fiscal != "":
+		_rotulo(cumpridos, "O fiscal aprovou o hotel (+%d moedas)" % Regras.MOEDAS_FISCAL if r.fiscal == "aprovado" else "O fiscal encontrou sujeira e não deu o prêmio", 16)
+	if not r.amigos.is_empty():
+		_rotulo(cumpridos, "Presente de melhor amigo: %s (+%d moedas)" % [", ".join(r.amigos), Regras.PRESENTE_MELHOR_AMIGO * r.amigos.size()], 16)
+	for id in r.enfeites:
+		_rotulo(cumpridos, "Enfeite novo pelo álbum: %s" % Regras.PREMIOS_ALBUM[id].nome, 16)
 	for o in r.cumpridos:
 		_rotulo(cumpridos, "Objetivo cumprido: %s (+%d moedas)" % [Objetivos.texto(o), o.moedas], 16)
 	for n in r.niveis:

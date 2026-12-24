@@ -11,7 +11,7 @@ Os modelos 3D são dos pacotes gratuitos Cube Pets, Mini Characters e Furniture 
 | Tecla | Ação |
 | --- | --- |
 | WASD ou setas | Andar |
-| E ou espaço | Cuidar: comida, banho, remédio, limpeza, separar |
+| E ou espaço | Cuidar: comida, banho, remédio, limpeza, separar, carinho |
 | Q | Pegar o pet pela guia, ou deixá-lo no lugar |
 | R | Dar um petisco, depois de liberado |
 | F | Encerrar o dia, quando tudo estiver pronto |
@@ -48,8 +48,10 @@ Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no Git
 | `scripts/mapa.gd` | O cenário e os obstáculos |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |
 | `arte/` | Os modelos da Kenney, com suas licenças, e as pelagens (`pelo_*.png`) |
+| `scripts/efeitos.gd`, `tutor.gd` | Partículas, chuva e os tutores que trazem os pets |
+| `scripts/icone.gd` | Ícones de moedas e suprimentos |
 | `scripts/som.gd` | Música, efeitos e a opção de silenciar |
-| `ferramentas/` | Programas em Python que criam os sons e os pisos |
+| `ferramentas/` | Programas que criam os sons, os pisos, as partículas e os retratos do álbum |
 | `testes/` | Verificações das regras, um robô que joga sozinho e o teste no navegador |
 
 O navegador só aceita o modo gráfico Compatibility e GDScript (o Godot 4 não exporta C# para a web).

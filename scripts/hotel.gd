@@ -5,6 +5,8 @@ extends Node3D
 signal aviso(texto: String)
 signal flutuou(onde: Vector3, texto: String, bom: bool)
 signal fase_mudou
+## Para as partículas: coracao, briga, limpo, estrela ou festa.
+signal brilhou(tipo: String, onde: Vector3)
 
 enum Fase { TITULO, PREPARAR, DIA, RESUMO }
 
@@ -20,6 +22,7 @@ var equipe: Array[Funcionario] = []
 var resumo := {}
 var mapa: Mapa
 var som: Som
+var efeitos: Efeitos
 var jogador: Jogador
 var camera: Camera3D
 var _chegadas: Array[Dictionary] = []
@@ -35,6 +38,9 @@ func _ready() -> void:
 	add_child(som)
 	mapa = Mapa.new()
 	add_child(mapa)
+	efeitos = Efeitos.new()
+	efeitos.hotel = self
+	add_child(efeitos)
 	jogador = Jogador.new()
 	jogador.hotel = self
 	jogador.position = Vector3(-4, 0, 0)
@@ -90,6 +96,7 @@ func _process(delta: float) -> void:
 	if fase == Fase.DIA and not pausado and not OS.has_feature("teste"):
 		jogador.comando = Input.get_vector("esquerda", "direita", "cima", "baixo")
 		avancar(delta)
+	mapa.iluminar(relogio / Regras.DURACAO_DIA if fase == Fase.DIA else 0.0, partida.evento() if fase in [Fase.DIA, Fase.PREPARAR] else "calmo")
 	_seguir_jogador(1.0 - exp(-8.0 * delta))
 
 
@@ -150,6 +157,8 @@ func encerrar_dia() -> void:
 	var contas: Array[Dictionary] = []
 	var recebido := 0
 	var reputacao := 0
+	var enfeites := partida.enfeites()
+	var amigos: Array[String] = []
 	for p in pets:
 		var faltas := p.fechar_conta()
 		var valor := Regras.pagamento(p.hospede, p.satisfacao, partida.itens)
@@ -161,18 +170,35 @@ func encerrar_dia() -> void:
 				registrar("especiais")
 			if p.hospede.vip:
 				registrar("vips")
-		contas.append({"hospede": p.hospede, "satisfacao": p.satisfacao, "valor": valor, "faltas": faltas})
+		var coracoes := 0
+		if p.satisfacao >= 80.0:
+			coracoes = 2 if p.carinhos >= Regras.CARINHOS_POR_DIA else 1
+		coracoes = partida.anotar_visita(p.hospede, coracoes)
+		var amizade: int = partida.clientes[p.hospede.nome].coracoes
+		if coracoes > 0:
+			registrar("coracoes", coracoes)
+			if amizade == Regras.CORACOES_MAXIMO:
+				amigos.append(p.hospede.nome)
+		contas.append({"hospede": p.hospede, "satisfacao": p.satisfacao, "valor": valor, "faltas": faltas,
+			"coracoes": coracoes, "amizade": amizade})
 	partida.moedas += recebido
 	registrar("recebido", recebido)
 	if pets.all(func(p: Pet) -> bool: return p.brigas == 0):
 		registrar("paz")
+	var fiscal := ""
+	if partida.evento() == "fiscal":
+		fiscal = "aprovado" if sujeiras.is_empty() else "reprovado"
+		if fiscal == "aprovado":
+			partida.moedas += Regras.MOEDAS_FISCAL
+			reputacao += Regras.REPUTACAO_FISCAL
 	_ganhar_reputacao(reputacao)
 	var salarios := partida.pagar_salarios()
 	var custo := 0
 	for f in salarios.pagos:
 		custo += Regras.FUNCIONARIOS[f].salario
 	resumo = {"dia": partida.dia, "contas": contas, "recebido": recebido, "salarios": custo, "sairam": salarios.sairam,
-		"cumpridos": _cumpridos.duplicate(), "niveis": _niveis.duplicate()}
+		"cumpridos": _cumpridos.duplicate(), "niveis": _niveis.duplicate(), "fiscal": fiscal, "amigos": amigos,
+		"enfeites": partida.enfeites().filter(func(e: String) -> bool: return not e in enfeites)}
 	partida.dia += 1
 	resumo.salvo = partida.salvar()
 	som.agua(false)
@@ -184,6 +210,7 @@ func registrar(tipo: String, quantidade := 1) -> void:
 	for o in partida.registrar(tipo, quantidade):
 		_cumpridos.append(o)
 		som.tocar("moeda")
+		brilhou.emit("estrela", jogador.position)
 		avisar("Objetivo cumprido: %s (+%d moedas)" % [Objetivos.texto(o), o.moedas])
 		_ganhar_reputacao(o.reputacao)
 
@@ -192,6 +219,7 @@ func _ganhar_reputacao(quantidade: int) -> void:
 	for n in partida.ganhar_reputacao(quantidade):
 		_niveis.append(n)
 		som.tocar("nivel")
+		brilhou.emit("festa", jogador.position)
 		avisar("O hotel chegou ao nível %d!" % n)
 
 
@@ -210,6 +238,7 @@ func _limpar_dia() -> void:
 		p.queue_free()
 	for s in sujeiras:
 		s.queue_free()
+	efeitos.limpar()
 	for f in equipe:
 		f.queue_free()
 	pets.clear()
@@ -224,6 +253,7 @@ func _passo(dt: float) -> void:
 	while not _chegadas.is_empty() and relogio >= 1.0 + Regras.INTERVALO_CHEGADA * (_total_hospedes - _chegadas.size()):
 		_receber(_chegadas.pop_front())
 	jogador.passo(dt)
+	efeitos.passo(dt)
 	for f in equipe:
 		f.passo(dt)
 	for p in pets:
@@ -244,12 +274,16 @@ func _receber(hospede: Dictionary) -> void:
 	var p := Pet.criar(hospede)
 	if "fonte" in partida.itens:
 		p.satisfacao += 7.0
-	p.position = Mapa.vaga_recepcao(_total_hospedes - _chegadas.size() - 1)
+	if partida.evento() == "chuva":
+		p._sujeiras.append(Regras.SUJEIRA_CHUVA)
+	p.vaga = Mapa.vaga_recepcao(_total_hospedes - _chegadas.size() - 1)
+	p.position = Mapa.PORTA
+	efeitos.trazer(p)
 	pets.append(p)
 	add_child(p)
 	som.tocar("sino")
 	som.voz_do_pet(p)
-	avisar("%s%s chegou à recepção" % [hospede.nome, " (VIP)" if hospede.vip else ""])
+	avisar("%s%s %s" % [hospede.nome, " (VIP)" if hospede.vip else "", "voltou para ver você!" if hospede.coracoes > 0 else "chegou à recepção"])
 
 
 func _incomodos(p: Pet) -> float:
@@ -291,6 +325,15 @@ func _sujar(p: Pet) -> void:
 	add_child(s)
 
 
+func limite_area() -> int:
+	return Regras.LIMITE_AREA_FESTA if partida.evento() == "festa" else Regras.LIMITE_AREA
+
+
+## O que o acontecimento do dia soma a um cuidado.
+func _extra(tipo: String) -> float:
+	return Regras.GANHO_EVENTO.get(partida.evento(), {}).get(tipo, 0.0)
+
+
 func pets_na_area() -> Array[Pet]:
 	return pets.filter(func(p: Pet) -> bool: return p.lugar == Pet.Lugar.AREA)
 
@@ -304,7 +347,9 @@ func _atualizar_area(dt: float) -> void:
 				p.brincando = Regras.TEMPO_BRINCAR * (0.5 if "tunel" in partida.itens else 1.0)
 			p.brincando -= dt
 			if p.brincando <= 0.0:
-				_agradar(p, p.atender("brincar"))
+				_agradar(p, p.atender("brincar", _extra("brincar")))
+				if partida.evento() == "festa":
+					partida.moedas += Regras.MOEDAS_FESTA
 				registrar("brincadeiras")
 				avisar("%s já brincou e pode voltar" % p.hospede.nome)
 	for i in na_area.size():
@@ -333,6 +378,7 @@ func _brigar(a: Pet, b: Pet) -> void:
 		p.brigas += 1
 		flutuou.emit(p.position, "-%d" % Regras.PERDA_CONFLITO, false)
 		p.pausa_conflito = Regras.PAUSA_CONFLITO
+	brilhou.emit("briga", (a.position + b.position) / 2.0)
 	_apaziguar(a)
 	som.voz_do_pet(a)
 	som.voz_do_pet(b)
@@ -382,7 +428,7 @@ func deixar_no_espaco(quem: Pessoa, i: int) -> bool:
 
 
 func soltar_na_area(quem: Pessoa) -> bool:
-	if quem.guiando == null or pets_na_area().size() >= Regras.LIMITE_AREA:
+	if quem.guiando == null or pets_na_area().size() >= limite_area():
 		return false
 	var p := _soltar(quem)
 	p.lugar = Pet.Lugar.AREA
@@ -407,6 +453,8 @@ func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
 			return "" if alvo in sujeiras else "Já está limpo"
 		"separar":
 			return "" if alvo.rival != null else "Já estão em paz"
+		"carinho":
+			return "" if alvo.aceita_carinho() else "%s já ganhou carinho" % alvo.hospede.nome
 	if not alvo.pendente(tipo):
 		return "%s não precisa disso agora" % alvo.hospede.nome
 	match tipo:
@@ -433,6 +481,7 @@ func pode_cuidar(tipo: String, alvo: Node3D, quem: Pessoa) -> bool:
 func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 	match tipo:
 		"limpar":
+			brilhou.emit("limpo", alvo.position)
 			sujeiras.erase(alvo)
 			alvo.queue_free()
 			som.tocar("limpar")
@@ -440,6 +489,16 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 			return
 		"separar":
 			guiar(quem, alvo)
+			return
+		"carinho":
+			alvo.carinhos += 1
+			alvo.pausa_carinho = Regras.PAUSA_CARINHO
+			alvo.mudar_satisfacao(Regras.GANHO.carinho)
+			_agradar(alvo, Regras.GANHO.carinho)
+			som.voz_do_pet(alvo)
+			registrar("carinhos")
+			if alvo.carinhos == Regras.CARINHOS_POR_DIA:
+				avisar("%s adorou todo esse carinho" % alvo.hospede.nome)
 			return
 		"comida":
 			partida.estoque[_racao_de(alvo)] -= 1
@@ -450,7 +509,7 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 		"banho":
 			partida.estoque.xampu -= 1
 			registrar("banhos")
-	_agradar(alvo, alvo.atender(tipo))
+	_agradar(alvo, alvo.atender(tipo, _extra(tipo)))
 
 
 func dar_petisco(p: Pet) -> void:
@@ -466,6 +525,7 @@ func _agradar(p: Pet, ganho: float) -> void:
 	if p._resta_gesto <= 0.0:
 		p.gesto("positive", 1.2)
 	som.tocar("feliz")
+	brilhou.emit("coracao", p.position)
 	flutuou.emit(p.position, "+%d" % roundi(ganho), true)
 
 
