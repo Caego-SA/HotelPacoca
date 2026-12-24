@@ -27,7 +27,16 @@ godot --headless --import
 godot --headless -s res://testes/testes.gd
 ```
 
-Cada envio para `main` roda os testes e publica o jogo no GitHub Pages.
+Para ver o robô jogar 3 dias no Chrome (precisa do Node e do pacote `playwright`):
+
+```
+mkdir -p construido/web construido/teste
+godot --headless --export-release "Web"
+godot --headless --export-release "Web teste"
+node testes/navegador.js
+```
+
+Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no GitHub Pages.
 
 | Arquivo | O que tem |
 | --- | --- |
@@ -41,6 +50,6 @@ Cada envio para `main` roda os testes e publica o jogo no GitHub Pages.
 | `arte/` | Os modelos da Kenney, com suas licenças, e as pelagens (`pelo_*.png`) |
 | `scripts/som.gd` | Música, efeitos e a opção de silenciar |
 | `ferramentas/` | Programas em Python que criam os sons e os pisos |
-| `testes/` | Verificações das regras e um robô que joga sozinho |
+| `testes/` | Verificações das regras, um robô que joga sozinho e o teste no navegador |
 
 O navegador só aceita o modo gráfico Compatibility e GDScript (o Godot 4 não exporta C# para a web).
