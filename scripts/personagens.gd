@@ -22,6 +22,8 @@ const PELAGENS := {
 }
 const ESCALA_PET := {"cao": 0.36, "gato": 0.24}
 const ESCALA_PESSOA := 1.12
+## Acima desta velocidade, em metros por segundo, a pessoa corre.
+const VELOCIDADE_CORRIDA := 2.5
 const ANGULO_ORELHA := 125.0
 const OURO := Color("ffc928")
 
@@ -93,6 +95,12 @@ static func pessoa(pai: Node3D, modelo: String) -> AnimationPlayer:
 	return animacoes
 
 
+## Caminhada ou corrida, no ritmo em que os pés acompanham o chão.
+static func andar(animacoes: AnimationPlayer, velocidade: float) -> void:
+	var nome := "sprint" if velocidade > VELOCIDADE_CORRIDA else "walk"
+	Formas.animar(animacoes, nome, velocidade / animacoes.get_animation(nome).get_meta("ritmo"))
+
+
 ## As animações ficam em um arquivo por tipo de esqueleto e são divididas por todas as pessoas.
 static func _biblioteca(tipo: String, caminho: String) -> AnimationLibrary:
 	if not _movimentos.has(tipo):
@@ -104,9 +112,22 @@ static func _biblioteca(tipo: String, caminho: String) -> AnimationLibrary:
 			var a := biblioteca.get_animation(nome)
 			for t in a.get_track_count():
 				a.track_set_path(t, NodePath("%s:%s" % [caminho, str(a.track_get_path(t)).get_slice(":", 1)]))
+			_andar_no_lugar(a)
 		fonte.free()
 		_movimentos[tipo] = biblioteca
 	return _movimentos[tipo]
+
+
+## A caminhada e a corrida originais levam o corpo para a frente e o devolvem ao início a cada volta.
+## Quem move a pessoa é o jogo, então esse avanço sai e fica anotado como `ritmo`, em metros por segundo.
+static func _andar_no_lugar(a: Animation) -> void:
+	for t in range(a.get_track_count() - 1, -1, -1):
+		if a.track_get_type(t) != Animation.TYPE_POSITION_3D or not str(a.track_get_path(t)).ends_with(":Root"):
+			continue
+		var avanco: Vector3 = a.track_get_key_value(t, a.track_get_key_count(t) - 1) - a.track_get_key_value(t, 0)
+		if avanco.length() > 0.1:
+			a.set_meta("ritmo", avanco.length() * ESCALA_PESSOA / a.length)
+			a.remove_track(t)
 
 
 static func _repetir(animacoes: AnimationPlayer) -> void:
