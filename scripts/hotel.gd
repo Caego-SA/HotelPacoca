@@ -426,6 +426,7 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 			return
 		"comida":
 			partida.estoque[_racao_de(alvo)] -= 1
+			alvo.gesto("eat", 2.5)
 			alvo.comeu_especial = alvo.comeu_especial or alvo.hospede.especial == "dieta"
 			registrar("refeicoes")
 		"banho":
@@ -443,6 +444,8 @@ func dar_petisco(p: Pet) -> void:
 
 
 func _agradar(p: Pet, ganho: float) -> void:
+	if p._resta_gesto <= 0.0:
+		p.gesto("positive", 1.2)
 	flutuou.emit(p.position, "+%d" % roundi(ganho), true)
 
 

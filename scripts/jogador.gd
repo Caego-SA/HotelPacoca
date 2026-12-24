@@ -10,7 +10,7 @@ var comando := Vector2.ZERO
 
 
 func _ready() -> void:
-	vestir(Color("e4572e"), Color("f2c14e"))
+	vestir("female-c")
 
 
 func passo(dt: float) -> void:

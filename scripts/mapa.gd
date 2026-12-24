@@ -107,7 +107,7 @@ func _ready() -> void:
 	for i in Regras.ESPACOS_MAXIMO:
 		var c := centro_espaco(i)
 		Formas.caixa(self, Vector3(2.8, 0.03, 2.8), Vector3(c.x, 0.01, -5.5), Color("cfe3e8") if i % 2 == 0 else Color("dbe8cf"))
-		Formas.cilindro(self, 0.75, 0.75, 0.1, Vector3(c.x + 0.4, 0.06, -5.9), Color("c97b63"))
+		Formas.modelo(self, "moveis/rugRound", Vector3(c.x + 0.4, 0.03, -5.8), 1.7)
 		Formas.cilindro(self, 0.22, 0.28, 0.14, Vector3(c.x - 1.0, 0.08, -4.8), Color("6c8fb3"))
 		if i > 0:
 			Formas.caixa(self, Vector3(0.12, 0.6, 2.8), Vector3(c.x - 1.5, 0.3, -5.6), Color("d9b382"))
@@ -130,8 +130,14 @@ func _ready() -> void:
 		var bloqueio := Node3D.new()
 		bloqueio.position = Vector3(c.x, 0, -5.5)
 		add_child(bloqueio)
-		Formas.caixa(bloqueio, Vector3(2.9, 0.9, 2.9), Vector3(0, 0.45, 0), Color("cbb89b"))
-		Formas.caixa(bloqueio, Vector3(2.9, 0.15, 0.06), Vector3(0, 0.6, 1.48), Color("d9603b"))
+		# Ainda em obras: caixas de mudança atrás de uma faixa.
+		Formas.caixa(bloqueio, Vector3(2.9, 0.05, 2.9), Vector3(0, 0.02, 0), Color("cbb89b"))
+		Formas.modelo(bloqueio, "moveis/cardboardBoxClosed", Vector3(-0.6, 0.04, -0.6), 3.2, 12)
+		Formas.modelo(bloqueio, "moveis/cardboardBoxClosed", Vector3(0.6, 0.04, -0.8), 2.6, -20)
+		Formas.modelo(bloqueio, "moveis/cardboardBoxOpen", Vector3(0.4, 0.04, 0.5), 2.8, 35)
+		for x in [-1.4, 1.4]:
+			Formas.cilindro(bloqueio, 0.07, 0.07, 0.8, Vector3(x, 0.4, 1.45), Color("fff3df"))
+		Formas.caixa(bloqueio, Vector3(2.8, 0.16, 0.05), Vector3(0, 0.62, 1.45), Color("d9603b"))
 		_bloqueios.append(bloqueio)
 
 		if i < Regras.ESPACOS_MAXIMO - 1:
@@ -143,14 +149,19 @@ func _ready() -> void:
 
 	# Recepção
 	Formas.caixa(self, Vector3(6.4, 0.02, 4.0), Vector3(-8.8, 0.01, 2.6), Color("e6b98a"))
-	Formas.caixa(self, Vector3(3.0, 0.95, 0.8), Vector3(-9, 0.47, 6), MARROM)
-	Formas.caixa(self, Vector3(3.2, 0.1, 1.0), Vector3(-9, 1.0, 6), Color("f3dcb4"))
+	for i in 3:
+		Formas.modelo(self, "moveis/kitchenBar", Vector3(-9.99 + i * 0.99, 0, 6), 2.3, 180)
+	Formas.modelo(self, "moveis/computerScreen", Vector3(-9.7, 0.96, 6), 1.6)
+	Formas.modelo(self, "moveis/plantSmall1", Vector3(-8.1, 0.96, 6), 1.9)
+	Formas.modelo(self, "moveis/bench", Vector3(-11.6, 0, -1.4), 2.2, 90)
+	Formas.modelo(self, "moveis/lampRoundFloor", Vector3(-11.6, 0, 4.9), 2.1)
+	Formas.modelo(self, "moveis/bookcaseOpenLow", Vector3(11.6, 0, -0.6), 2.2, -90)
 	_placa("Recepção", Vector3(-8.8, 0.04, 4.3))
 
 	# Banho
 	Formas.caixa(self, Vector3(4.2, 0.02, 3.6), Vector3(-1, 0.01, 4.7), Color("bfe0e6"))
-	Formas.caixa(self, Vector3(2.0, 0.6, 1.2), BANHEIRA + Vector3(0, 0.3, 0), Color("ffffff"))
-	Formas.caixa(self, Vector3(1.7, 0.05, 0.9), BANHEIRA + Vector3(0, 0.6, 0), Color("6fc3dd"))
+	Formas.modelo(self, "moveis/bathtub", BANHEIRA, 2.0)
+	Formas.caixa(self, Vector3(1.9, 0.05, 0.75), BANHEIRA + Vector3(0, 0.62, 0), Color("6fc3dd"))
 	var torneira := _item("banheira")
 	torneira.position = BANHEIRA + Vector3(1.0, 0, 0)
 	Formas.cilindro(torneira, 0.06, 0.06, 1.7, Vector3(0.1, 0.85, 0), Color("e0a526"))
@@ -165,6 +176,7 @@ func _ready() -> void:
 	Formas.cilindro(self, 0.18, 0.18, 1.2, Vector3(10.7, 1.1, 1.8), Color("d9a86c"))
 	_placa("Área comum", Vector3(meio.x, 0.05, AREA.position.y + 0.5))
 
+	_montar_jardim()
 	_montar_itens()
 
 	var sol := DirectionalLight3D.new()
@@ -183,6 +195,14 @@ func _ready() -> void:
 	ambiente.environment.ambient_light_color = Color("dfe6f2")
 	ambiente.environment.ambient_light_energy = 0.28
 	add_child(ambiente)
+
+
+func _montar_jardim() -> void:
+	for p in [Vector3(-14.5, 0, -5), Vector3(-15.5, 0, 1), Vector3(-14.3, 0, 7), Vector3(14.6, 0, -4), Vector3(15.6, 0, 2.5),
+			Vector3(14.2, 0, 8), Vector3(3, 0, 10), Vector3(8, 0, 9.5)]:
+		Formas.cilindro(self, 0.22, 0.18, 0.9, p + Vector3(0, 0.35, 0), Color("8a5a34"))
+		Formas.cilindro(self, 0.85, 0.35, 1.0, p + Vector3(0, 1.2, 0), Color("4f9d69"))
+		Formas.cilindro(self, 0.6, 0.0, 1.0, p + Vector3(0, 2.0, 0), Color("5cb078"))
 
 
 func _item(id: String) -> Node3D:
@@ -209,15 +229,11 @@ func _montar_itens() -> void:
 
 	var vasos := _item("vasos")
 	for p in [Vector3(-11.6, 0, 0.2), Vector3(11.6, 0, -2.0), Vector3(-11.6, 0, 6.6), Vector3(2.4, 0, 6.6)]:
-		Formas.cilindro(vasos, 0.22, 0.3, 0.45, p + Vector3(0, 0.22, 0), Color("c4562f"))
-		Formas.esfera(vasos, 0.4, p + Vector3(0, 0.8, 0), Color("3f8a4f"))
-		Formas.esfera(vasos, 0.26, p + Vector3(0.12, 1.15, 0), Color("56a866"))
+		Formas.modelo(vasos, "moveis/pottedPlant", p, 2.8)
 
 	var musica := _item("musica")
 	for x in [4.6, 11.4]:
-		Formas.caixa(musica, Vector3(0.5, 0.9, 0.4), Vector3(x, 0.45, 0.6), Color("4b4240"))
-		for y in [0.28, 0.65]:
-			Formas.esfera(musica, 0.15, Vector3(x, y, 0.8), Color("e8c795"), Vector3(1, 1, 0.3))
+		Formas.modelo(musica, "moveis/speaker", Vector3(x, 0, 0.6), 2.0)
 
 	# No jardim, em frente à porta.
 	var fonte := _item("fonte")
@@ -231,10 +247,12 @@ func _montar_itens() -> void:
 	estatua.position = Vector3(-9.6, 0, 8.6)
 	var ouro := Color("ffc928")
 	Formas.caixa(estatua, Vector3(1.0, 0.5, 1.0), Vector3(0, 0.2, 0), Color("cfc8bd"))
-	Formas.esfera(estatua, 0.32, Vector3(0, 0.85, 0), ouro, Vector3(1, 1.3, 1))
-	Formas.esfera(estatua, 0.28, Vector3(0, 1.4, 0.1), ouro)
-	for x in [-0.25, 0.25]:
-		Formas.esfera(estatua, 0.13, Vector3(x, 1.42, 0.1), ouro, Vector3(0.5, 1.5, 0.9))
+	var cao := Node3D.new()
+	cao.position.y = 0.45
+	estatua.add_child(cao)
+	Formas.personagem(cao, "pets/animal-dog", 0.75)
+	for m: MeshInstance3D in cao.find_children("*", "MeshInstance3D", true, false):
+		m.material_override = Formas.material(ouro)
 
 
 func _placa(texto: String, posicao: Vector3) -> void:

@@ -9,8 +9,7 @@ var guiando: Pet = null
 ## Cuidado em andamento: {tipo, alvo, resta, total}, ou vazio.
 var cuidado := {}
 var fator_tempo := 1.0
-var _corpo: Node3D
-var _passos := 0.0
+var _animacoes: AnimationPlayer
 
 
 func ocupada() -> bool:
@@ -19,18 +18,19 @@ func ocupada() -> bool:
 
 func andar(direcao: Vector3, velocidade: float, dt: float) -> void:
 	if direcao.length_squared() < 0.0001:
-		_corpo.position.y = 0.0
+		Formas.animar(_animacoes, "interact-right" if ocupada() else "idle")
 		return
 	direcao = direcao.limit_length(1.0)
 	position = hotel.mapa.corrigir(position + direcao * velocidade * dt, RAIO)
 	rotation.y = lerp_angle(rotation.y, atan2(direcao.x, direcao.z), minf(1.0, dt * 14.0))
-	_passos += dt * velocidade * 2.4
-	_corpo.position.y = absf(sin(_passos)) * 0.07
+	Formas.animar(_animacoes, "sprint" if velocidade > 4.0 else "walk")
 
 
 func comecar(tipo: String, alvo: Node3D) -> void:
 	var total := hotel.duracao(tipo) * fator_tempo
 	cuidado = {"tipo": tipo, "alvo": alvo, "resta": total, "total": total}
+	Formas.animar(_animacoes, "interact-right")
+	rotation.y = atan2(alvo.position.x - position.x, alvo.position.z - position.z)
 	if tipo == "banho":
 		alvo.tomando_banho = true
 
@@ -55,15 +55,6 @@ func continuar_cuidado(dt: float) -> void:
 		hotel.concluir_cuidado(feito.tipo, feito.alvo, self)
 
 
-func vestir(roupa: Color, chapeu: Color) -> void:
-	_corpo = Node3D.new()
-	add_child(_corpo)
-	for x in [-0.13, 0.13]:
-		Formas.cilindro(_corpo, 0.09, 0.1, 0.5, Vector3(x, 0.25, 0), Color("4a4e69"))
-	Formas.cilindro(_corpo, 0.3, 0.22, 0.65, Vector3(0, 0.8, 0), roupa)
-	for x in [-0.32, 0.32]:
-		var braco := Formas.cilindro(_corpo, 0.07, 0.08, 0.5, Vector3(x, 0.85, 0.02), roupa.darkened(0.12))
-		braco.rotation_degrees.z = 14 * signf(x)
-	Formas.esfera(_corpo, 0.25, Vector3(0, 1.35, 0), Color("d9a27a"))
-	Formas.cilindro(_corpo, 0.27, 0.22, 0.16, Vector3(0, 1.52, 0), chapeu)
-	Formas.caixa(_corpo, Vector3(0.36, 0.04, 0.25), Vector3(0, 1.47, 0.28), chapeu)
+func vestir(modelo: String) -> void:
+	_animacoes = Formas.personagem(self, "gente/character-" + modelo, 2.1)
+	Formas.animar(_animacoes, "idle")

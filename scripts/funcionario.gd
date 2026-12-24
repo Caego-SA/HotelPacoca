@@ -2,7 +2,7 @@ class_name Funcionario
 extends Pessoa
 ## Segue uma lista de passos para a sua função e, sem trabalho, volta ao posto.
 
-const ROUPAS := {"tratador": "4f9d69", "banhista": "3f8fd2", "monitor": "9b5de5", "limpeza": "f4a261"}
+const MODELOS := {"tratador": "male-a", "banhista": "female-e", "monitor": "female-b", "limpeza": "worker"}
 const POSTOS := {
 	"tratador": Vector3(-4, 0, -1.5), "banhista": Vector3(-3, 0, 3.6),
 	"monitor": Vector3(3.2, 0, 2.5), "limpeza": Vector3(1.0, 0, -1.0),
@@ -15,7 +15,7 @@ var _plano: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	vestir(Color(ROUPAS[funcao]), Color("fff3df"))
+	vestir(MODELOS[funcao])
 	fator_tempo = Regras.FATOR_FUNCIONARIO
 	position = POSTOS[funcao]
 

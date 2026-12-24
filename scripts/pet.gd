@@ -4,10 +4,8 @@ extends Node3D
 
 enum Lugar { RECEPCAO, ESPACO, GUIADO, AREA }
 
-const PELOS := {
-	"cao": ["c98a4b", "8a5a34", "f0e2c8", "4b4240", "d9b36c"],
-	"gato": ["e89a4f", "8d8d95", "f5efe6", "3d3a3f", "b79a7c"],
-}
+const ARQUIVO := {"cao": "pets/animal-dog", "gato": "pets/animal-cat"}
+const ESCALA := 0.62
 const COLEIRAS := {"calmo": "3f8fd2", "brincalhao": "f2c14e", "territorial": "d6392f"}
 
 var hospede: Dictionary
@@ -31,6 +29,10 @@ var conforto := 1.0
 var _sujeiras: Array = []
 var _destino := Vector3.ZERO
 var _corpo: Node3D
+var _animacoes: AnimationPlayer
+## Animação curta que passa na frente das outras, e quanto falta dela.
+var _gesto := ""
+var _resta_gesto := 0.0
 
 
 static func criar(dados: Dictionary) -> Pet:
@@ -144,12 +146,33 @@ func mover(dt: float) -> void:
 			position = position.move_toward(_destino, dt * (2.4 if brincando > 0.0 else 0.8))
 	var andou := position - antes
 	andou.y = 0
-	if andou.length() > dt * 0.3:
+	var andando := andou.length() > dt * 0.3
+	if andando and not tomando_banho:
 		_virar(andou)
-		_corpo.position.y = absf(sin(tempo * 11.0)) * 0.08
+	elif lugar == Lugar.ESPACO:
+		_virar(Vector3(-0.2, 0, 1))  # Descansa de frente para a câmera.
+	_resta_gesto -= dt
+	_escolher_animacao(andando)
+
+
+func gesto(nome: String, duracao: float) -> void:
+	_gesto = nome
+	_resta_gesto = duracao
+
+
+func _escolher_animacao(andando: bool) -> void:
+	if rival != null:
+		Formas.animar(_animacoes, "scared")
+	elif tomando_banho:
+		Formas.animar(_animacoes, "shake")
+	elif _resta_gesto > 0.0:
+		Formas.animar(_animacoes, _gesto)
+	elif andando:
+		Formas.animar(_animacoes, "run" if guia != null or brincando > 0.0 else "walk")
+	elif lugar == Lugar.ESPACO and satisfacao >= 80.0 and pendentes().is_empty():
+		Formas.animar(_animacoes, "sleep")
 	else:
-		_corpo.position.y = 0.0
-	_corpo.rotation.z = sin(tempo * 40.0) * 0.06 if rival != null else 0.0
+		Formas.animar(_animacoes, "idle")
 
 
 func _virar(direcao: Vector3) -> void:
@@ -159,34 +182,18 @@ func _virar(direcao: Vector3) -> void:
 func _ready() -> void:
 	_corpo = Node3D.new()
 	add_child(_corpo)
-	var cor := Color(PELOS[hospede.especie][hospede.pelo])
-	var escuro := cor.darkened(0.3)
-	var cao: bool = hospede.especie == "cao"
-	var barriga := 0.27 if cao else 0.22
-	Formas.esfera(_corpo, barriga, Vector3(0, 0.4, -0.05), cor, Vector3(1, 0.95, 1.6))
-	for x in [-0.14, 0.14]:
-		for z in [-0.28, 0.2]:
-			Formas.cilindro(_corpo, 0.06, 0.07, 0.3, Vector3(x, 0.15, z), escuro)
-	var cabeca := Vector3(0, 0.7, 0.38)
-	Formas.esfera(_corpo, 0.24, cabeca, cor)
-	Formas.cilindro(_corpo, 0.19, 0.17, 0.07, Vector3(0, 0.53, 0.3), Color(COLEIRAS[hospede.temperamento]))
-	for x in [-0.09, 0.09]:
-		Formas.esfera(_corpo, 0.035, cabeca + Vector3(x, 0.06, 0.21), Color("1d1a1a"))
-	if cao:
-		Formas.esfera(_corpo, 0.12, cabeca + Vector3(0, -0.06, 0.2), cor.lightened(0.25))
-		Formas.esfera(_corpo, 0.045, cabeca + Vector3(0, -0.01, 0.31), Color("1d1a1a"))
-		for x in [-0.22, 0.22]:
-			Formas.esfera(_corpo, 0.12, cabeca + Vector3(x, 0.02, 0), escuro, Vector3(0.5, 1.5, 0.9))
-		var rabo := Formas.cilindro(_corpo, 0.05, 0.03, 0.35, Vector3(0, 0.6, -0.5), cor)
-		rabo.rotation_degrees.x = -35
-	else:
-		Formas.esfera(_corpo, 0.03, cabeca + Vector3(0, -0.03, 0.23), Color("e58a92"))
-		for x in [-0.13, 0.13]:
-			Formas.cilindro(_corpo, 0.09, 0.0, 0.2, cabeca + Vector3(x, 0.25, 0), escuro)
-		var rabo := Formas.cilindro(_corpo, 0.04, 0.035, 0.6, Vector3(0, 0.7, -0.45), escuro)
-		rabo.rotation_degrees.x = -12
+	var pelo := "pets/pelo_%s_%d" % [hospede.especie, hospede.pelo]
+	_animacoes = Formas.personagem(_corpo, ARQUIVO[hospede.especie], ESCALA, pelo)
+	# A coleira fica presa ao tronco, para acompanhar as animações.
+	var tronco: Node3D = _corpo.find_child("body", true, false)
+	# Oito lados: acompanha o corpo quadrado sem sobrar nos cantos.
+	var coleira := Formas.cilindro(tronco, 0.69, 0.69, 0.11, Vector3(0, 0.27, 0), Color(COLEIRAS[hospede.temperamento]))
+	coleira.mesh.radial_segments = 8
+	coleira.rotation_degrees.y = 22.5
+	Formas.esfera(tronco, 0.09, Vector3(0, 0.22, 0.67), Color("ffc928"))
 	if hospede.vip:
-		Formas.cilindro(_corpo, 0.13, 0.17, 0.12, cabeca + Vector3(0, 0.27, 0), Color("ffc928"))
+		var ouro := Color("ffc928")
+		Formas.cilindro(tronco, 0.24, 0.3, 0.2, Vector3(0, 1.36, 0), ouro)
 		for i in 5:
-			var volta := Vector3(0.15, 0.36, 0).rotated(Vector3.UP, TAU * i / 5.0)
-			Formas.cilindro(_corpo, 0.04, 0.0, 0.1, cabeca + volta, Color("ffc928"))
+			var volta := Vector3(0.26, 1.52, 0).rotated(Vector3.UP, TAU * i / 5.0)
+			Formas.cilindro(tronco, 0.07, 0.0, 0.18, volta, ouro)
