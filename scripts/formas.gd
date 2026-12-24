@@ -34,8 +34,8 @@ static func esfera(pai: Node3D, raio: float, posicao: Vector3, cor: Color, escal
 	var m := SphereMesh.new()
 	m.radius = raio
 	m.height = raio * 2.0
-	m.radial_segments = 16
-	m.rings = 8
+	m.radial_segments = 7 if raio > 0.2 else 10
+	m.rings = 4
 	var n := peca(pai, m, posicao, cor)
 	n.scale = escala
 	return n
@@ -83,29 +83,6 @@ static func _fosco(m: MeshInstance3D) -> void:
 		if material_atual is StandardMaterial3D:
 			material_atual.metallic = 0.0
 			material_atual.roughness = 0.9
-
-
-## Personagem animado: o pivô do modelo é mantido, porque as animações dependem dele.
-static func personagem(pai: Node3D, arquivo: String, escala: float, textura := "") -> AnimationPlayer:
-	var cena: Node3D = load("res://arte/%s.glb" % arquivo).instantiate()
-	cena.scale = Vector3.ONE * escala
-	pai.add_child(cena)
-	for m: MeshInstance3D in cena.find_children("*", "MeshInstance3D", true, false):
-		_fosco(m)
-		if textura != "":
-			m.material_override = _com_textura(m.mesh.surface_get_material(0), textura)
-	var animacoes: AnimationPlayer = cena.find_children("*", "AnimationPlayer", true, false)[0]
-	for nome in animacoes.get_animation_list():
-		animacoes.get_animation(nome).loop_mode = Animation.LOOP_LINEAR
-	return animacoes
-
-
-static func _com_textura(original: Material, textura: String) -> Material:
-	if not _materiais.has(textura):
-		var m: StandardMaterial3D = original.duplicate()
-		m.albedo_texture = load("res://arte/%s.png" % textura)
-		_materiais[textura] = m
-	return _materiais[textura]
 
 
 static func animar(animacoes: AnimationPlayer, nome: String, velocidade := 1.0) -> void:
@@ -215,11 +192,9 @@ static func _somar(g: Dictionary, a: Array, t: Transform3D, cor: Color) -> void:
 	g.i.append_array(indices)
 
 
-static func _material_por_vertice() -> StandardMaterial3D:
+static func _material_por_vertice() -> ShaderMaterial:
 	if not _materiais.has("vertice"):
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.vertex_color_is_srgb = true
-		m.roughness = 0.9
+		var m := ShaderMaterial.new()
+		m.shader = load("res://arte/facetas.gdshader")
 		_materiais["vertice"] = m
 	return _materiais["vertice"]

@@ -28,16 +28,17 @@ func _fotografar() -> void:
 	estudio.add_child(ambiente)
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 1.35
-	camera.position = Vector3(0.9, 1.0, 3.0)
+	camera.size = 0.72
+	camera.position = Vector3(1.5, 1.4, 3.0)
 	estudio.add_child(camera)
-	camera.look_at(Vector3(0, 0.5, 0))
-	for especie in Pet.ARQUIVO:
+	for especie in Personagens.PELAGENS:
 		for pelo in 5:
 			var pet := Node3D.new()
 			estudio.add_child(pet)
-			var animacoes := Formas.personagem(pet, Pet.ARQUIVO[especie], Pet.ESCALA, "pets/pelo_%s_%d" % [especie, pelo])
+			var animacoes := Personagens.pet(pet, especie, pelo)
 			Formas.animar(animacoes, "idle")
+			# Só o rosto: é o que distingue um hóspede no álbum.
+			camera.look_at_from_position(Vector3(1.5, 1.4, 3.2), Vector3(0.08, 0.8, 0.5) if especie == "cao" else Vector3(0.06, 0.6, 0.5))
 			for i in 4:
 				await process_frame
 			await RenderingServer.frame_post_draw

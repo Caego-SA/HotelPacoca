@@ -10,7 +10,7 @@ var comando := Vector2.ZERO
 
 
 func _ready() -> void:
-	vestir("female-c")
+	vestir("female_adult_01")
 
 
 func passo(dt: float) -> void:
