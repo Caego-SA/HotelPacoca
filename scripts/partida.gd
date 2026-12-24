@@ -7,7 +7,7 @@ const ARQUIVO := "user://partida.json"
 var semente := 0
 var dia := 1
 var moedas := Regras.MOEDAS_INICIAIS
-var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0}
+var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0, "vacina": 0, "kit": 0}
 var espacos := Regras.ESPACOS_INICIAIS
 ## Índice do espaço à esquerda de cada divisória.
 var divisorias: Array[int] = []
@@ -17,8 +17,10 @@ var funcionarios: Array[String] = []
 var nivel := 1
 var reputacao := 0
 var objetivos: Array[Dictionary] = []
-## O álbum: nome -> {especie, temperamento, especial, pelo, visitas, coracoes, ultimo}.
+## O álbum: nome -> {especie, temperamento, especial, pelo, visitas, coracoes, ultimo, vacinado}.
 var clientes := {}
+## Se o desafio de hoje foi aceito. Não vai para o jogo salvo, que só é gravado no fim do dia.
+var desafio_aceito := false
 
 
 static func nova() -> Partida:
@@ -33,7 +35,9 @@ func quantos_hospedes() -> int:
 
 
 func hospedes() -> Array[Dictionary]:
-	return Regras.gerar_hospedes(semente, dia, quantos_hospedes(), liberado("vip"), clientes)
+	var lista := Regras.gerar_hospedes(semente, dia, quantos_hospedes(), liberado("vip"), clientes)
+	Regras.casos_da_clinica(lista, semente, dia, itens, clientes)
+	return lista
 
 
 func evento() -> String:
@@ -43,15 +47,17 @@ func evento() -> String:
 # --- Amizade ---
 
 ## Anota a estadia no álbum. Devolve quantos corações o pet ganhou.
-func anotar_visita(hospede: Dictionary, novos: int) -> int:
+func anotar_visita(hospede: Dictionary, novos: int, vacinado := false) -> int:
 	var c: Dictionary = clientes.get_or_add(hospede.nome, {
 		"especie": hospede.especie, "temperamento": hospede.temperamento, "especial": hospede.especial,
-		"pelo": hospede.pelo, "visitas": 0, "coracoes": 0, "ultimo": 0,
+		"pelo": hospede.pelo, "visitas": 0, "coracoes": 0, "ultimo": 0, "vacinado": 0,
 	})
 	var antes: int = c.coracoes
 	c.coracoes = mini(Regras.CORACOES_MAXIMO, antes + novos)
 	c.visitas += 1
 	c.ultimo = dia
+	if vacinado:
+		c.vacinado = dia
 	if c.coracoes == Regras.CORACOES_MAXIMO and antes < Regras.CORACOES_MAXIMO:
 		moedas += Regras.PRESENTE_MELHOR_AMIGO
 	return c.coracoes - antes
@@ -111,10 +117,15 @@ func ganhar_reputacao(quantidade: int) -> Array[int]:
 
 ## Quanto cada suprimento será usado hoje se todos os pedidos forem atendidos.
 func necessidade() -> Dictionary:
-	var n := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0}
+	var n := {}
+	for tipo in estoque:
+		n[tipo] = 0
 	for h in hospedes():
 		n["racao_especial" if h.especial == "dieta" else "racao"] += 2
 		n.xampu += 1
+		for servico in Regras.SERVICOS:
+			if Regras.pede(h, servico):
+				n[Regras.SERVICOS[servico].suprimento] += 1
 	return n
 
 
@@ -132,8 +143,13 @@ func preco_suprimento(tipo: String) -> int:
 	return ceili(preco / 2.0) if evento() == "feira" else preco
 
 
+## Os suprimentos da clínica só aparecem depois da compra que os usa.
+func vende(tipo: String) -> bool:
+	return liberado(tipo) and (not Regras.SUPRIMENTO_EXIGE.has(tipo) or Regras.SUPRIMENTO_EXIGE[tipo] in itens)
+
+
 func comprar_suprimento(tipo: String, quantidade: int) -> bool:
-	if not liberado(tipo) or not _pagar(preco_suprimento(tipo) * quantidade):
+	if not vende(tipo) or not _pagar(preco_suprimento(tipo) * quantidade):
 		return false
 	estoque[tipo] += quantidade
 	return true
@@ -153,8 +169,14 @@ func comprar_comedouro(espaco: int) -> bool:
 	return true
 
 
+## O nome do que falta comprar antes deste item ou funcionário, ou "".
+func falta_antes(dados: Dictionary) -> String:
+	var antes: String = dados.get("exige", "")
+	return "" if antes == "" or antes in itens else Regras.ITENS[antes].nome
+
+
 func comprar_item(id: String) -> bool:
-	if id in itens or not liberado(id) or not _pagar(Regras.ITENS[id].preco):
+	if id in itens or not liberado(id) or falta_antes(Regras.ITENS[id]) != "" or not _pagar(Regras.ITENS[id].preco):
 		return false
 	itens.append(id)
 	return true
@@ -167,8 +189,17 @@ func comprar_espaco() -> bool:
 	return true
 
 
+func limite_funcionarios() -> int:
+	return Regras.FUNCIONARIOS_MAXIMO + (1 if "sala_equipe" in itens else 0)
+
+
+func pode_contratar(funcao: String) -> bool:
+	return liberado(funcao) and not funcao in funcionarios and funcionarios.size() < limite_funcionarios() \
+			and falta_antes(Regras.FUNCIONARIOS[funcao]) == "" and not (desafio_aceito and desafio() == "sozinho")
+
+
 func contratar(funcao: String) -> bool:
-	if not liberado(funcao) or funcao in funcionarios or funcionarios.size() >= Regras.FUNCIONARIOS_MAXIMO:
+	if not pode_contratar(funcao):
 		return false
 	funcionarios.append(funcao)
 	return true
@@ -176,6 +207,35 @@ func contratar(funcao: String) -> bool:
 
 func dispensar(funcao: String) -> void:
 	funcionarios.erase(funcao)
+
+
+# --- Desafio do dia ---
+
+func desafio() -> String:
+	return Regras.desafio(semente, dia)
+
+
+## Por que o desafio de hoje não pode ser aceito, ou "" se pode.
+func impedimento_desafio() -> String:
+	if desafio() == "sozinho" and not funcionarios.is_empty():
+		return "Dispense os funcionários para aceitar"
+	if desafio() == "carinhoso" and quantos_hospedes() < Regras.PETS_CARINHOSO:
+		return "Hoje chegam poucos pets"
+	return "" if moedas >= Regras.DESAFIOS[desafio()].aposta else "Faltam moedas para a aposta"
+
+
+func aceitar_desafio() -> bool:
+	if desafio_aceito or not liberado("desafio") or impedimento_desafio() != "":
+		return false
+	desafio_aceito = _pagar(Regras.DESAFIOS[desafio()].aposta)
+	return desafio_aceito
+
+
+## Antes de abrir o hotel dá para voltar atrás e receber a aposta de volta.
+func desistir_do_desafio() -> void:
+	if desafio_aceito:
+		desafio_aceito = false
+		moedas += Regras.DESAFIOS[desafio()].aposta
 
 
 ## Paga os salários na ordem de contratação. Devolve quem ficou e quem foi embora.
@@ -226,6 +286,7 @@ static func de_dados(d: Dictionary) -> Partida:
 		p.clientes[str(nome)] = {
 			"especie": str(c.especie), "temperamento": str(c.temperamento), "especial": str(c.especial),
 			"pelo": int(c.pelo), "visitas": int(c.visitas), "coracoes": int(c.coracoes), "ultimo": int(c.ultimo),
+			"vacinado": int(c.get("vacinado", 0)),
 		}
 	for f in d.funcionarios:
 		p.funcionarios.append(str(f))

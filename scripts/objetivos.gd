@@ -16,6 +16,10 @@ const TEXTOS := {
 	"carinhos": "Faça carinho %d vezes",
 	"coracoes": "Ganhe %d corações de amizade",
 	"vips": "Agrade %d hóspedes VIP",
+	"vacinas": "Aplique %d vacinas",
+	"tratamentos": "Cure %d pets doentes",
+	"emergencias": "Atenda %d emergências a tempo",
+	"desafios": "Vença %d desafios do dia",
 }
 
 
@@ -31,6 +35,14 @@ static func disponiveis(partida: Partida) -> Array[String]:
 		tipos.append("especiais")
 	if partida.liberado("vip"):
 		tipos.append("vips")
+	if "clinica" in partida.itens:
+		tipos.append("vacinas")
+	if "tratamento" in partida.itens:
+		tipos.append("tratamentos")
+	if "pronto_socorro" in partida.itens:
+		tipos.append("emergencias")
+	if partida.liberado("desafio"):
+		tipos.append("desafios")
 	return tipos
 
 
@@ -54,4 +66,7 @@ static func criar(tipo: String, partida: Partida) -> Dictionary:
 		"recebido": meta = partida.quantos_hospedes() * 60
 		"especiais": meta = 1 + floori(nivel / 4.0)
 		"vips": meta = 1 + floori(nivel / 6.0)
+		"vacinas": meta = 1 + floori(nivel / 4.0)
+		"tratamentos": meta = 1 + floori(nivel / 6.0)
+		"emergencias", "desafios": meta = 1 + floori(nivel / 15.0)
 	return {"tipo": tipo, "meta": meta, "feito": 0, "moedas": 20 + 5 * nivel, "reputacao": 4}

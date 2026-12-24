@@ -13,7 +13,7 @@ const ESPACOS_MAXIMO := 8
 const FUNCIONARIOS_MAXIMO := 2
 const LIMITE_AREA := 3
 
-const PRECO_SUPRIMENTO := {"racao": 5, "racao_especial": 10, "xampu": 5, "petisco": 6}
+const PRECO_SUPRIMENTO := {"racao": 5, "racao_especial": 10, "xampu": 5, "petisco": 6, "vacina": 15, "kit": 25}
 const PRECO_DIVISORIA := 80
 const PRECO_COMEDOURO := 200
 const PRECO_ESPACO := 250
@@ -24,7 +24,8 @@ const FATOR_VIP := 2.0
 const CHANCE_VIP := 0.2
 
 const SATISFACAO_INICIAL := 70.0
-const GANHO := {"comida": 8.0, "banho": 10.0, "brincar": 10.0, "remedio": 5.0, "petisco": 12.0, "carinho": 4.0}
+const GANHO := {"comida": 8.0, "banho": 10.0, "brincar": 10.0, "remedio": 5.0, "petisco": 12.0, "carinho": 4.0,
+	"vacina": 3.0, "tratamento": 10.0, "emergencia": 15.0}
 const GANHO_BRINCAR_BRINCALHAO := 18.0
 const TOLERANCIA_PEDIDO := 35.0
 const PERDA_PEDIDO := 0.12
@@ -35,12 +36,19 @@ const PERDA_CONFLITO := 20.0
 const PERDA_ESPECIAL := 30.0
 const RAIO_SUJEIRA := 3.2
 
+## Segundos que o pet passa no pote e no banheiro do seu espaço.
+const TEMPO_COMER := 2.5
+const TEMPO_BANHEIRO := 2.0
+## Quanto ele segura a vontade se for tirado do espaço a caminho do banheiro.
+const TEMPO_SEGURAR := 6.0
+
 const AVISO_CONFLITO := 6.0
 const AVISO_CONFLITO_MUSICA := 10.0
 const PAUSA_CONFLITO := 12.0
 const TEMPO_BRINCAR := 12.0
 
-const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2}
+const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2,
+	"vacina": 2.5, "tratamento": 5.0, "emergencia": 5.0}
 const FATOR_FUNCIONARIO := 1.6
 const VELOCIDADE_JOGADOR := 4.5
 const FATOR_TENIS := 1.25
@@ -79,14 +87,47 @@ const PREMIOS_ALBUM := {
 	"coreto": {"nome": "Casinha dourada no jardim", "coracoes": 100},
 }
 
+## Clínica: cada serviço gasta um suprimento e é pago à parte da diária.
+const SERVICOS := {
+	"vacina": {"suprimento": "vacina", "valor": 45, "reputacao": 1, "acao": "Vacinar %s"},
+	"tratamento": {"suprimento": "kit", "valor": 90, "reputacao": 1, "acao": "Tratar %s"},
+	"emergencia": {"suprimento": "kit", "valor": 160, "reputacao": 2, "acao": "Socorrer %s"},
+}
+## Suprimentos que só a clínica usa, e a compra que os põe à venda.
+const SUPRIMENTO_EXIGE := {"vacina": "clinica", "kit": "tratamento"}
+## Dias até a vacina vencer. Quem está em dia adoece menos e não pega doença dos outros.
+const VALIDADE_VACINA := 10
+const VACINAS_POR_DIA := 3
+const DOENTES_POR_DIA := 2
+const CHANCE_DOENTE := 0.3
+const CHANCE_DOENTE_VACINADO := 0.08
+const CHANCE_EMERGENCIA := 0.6
+const PRAZO_EMERGENCIA := 60.0
+const PERDA_EMERGENCIA := 25.0
+## Segundos com um doente na área comum até o outro pet adoecer.
+const TEMPO_CONTAGIO := 10.0
+
+## Desafio do dia: o jogador aposta antes de abrir e recebe o prêmio se cumprir.
+const DESAFIOS := {
+	"paz": {"nome": "Nenhuma briga hoje", "aposta": 100, "premio": 250, "reputacao": 4},
+	"pontual": {"nome": "Nenhum pedido espera mais de 1 minuto", "aposta": 200, "premio": 600, "reputacao": 8},
+	"contentes": {"nome": "Todos os pets saem com 80 ou mais", "aposta": 150, "premio": 400, "reputacao": 6},
+	"sozinho": {"nome": "Um dia sem funcionários", "aposta": 200, "premio": 600, "reputacao": 8},
+	"carinhoso": {"nome": "Todos os carinhos em 5 pets", "aposta": 150, "premio": 400, "reputacao": 6},
+}
+const ESPERA_PONTUAL := 60.0
+const PETS_CARINHOSO := 5
+
 const FUNCIONARIOS := {
 	"tratador": {"nome": "Tratador", "salario": 40, "faz": "serve comida"},
 	"banhista": {"nome": "Banhista", "salario": 40, "faz": "dá banho"},
 	"monitor": {"nome": "Monitor", "salario": 50, "faz": "leva para brincar e separa"},
 	"limpeza": {"nome": "Auxiliar de limpeza", "salario": 40, "faz": "limpa xixi e cocô"},
+	"veterinario": {"nome": "Veterinário", "salario": 90, "faz": "atende na clínica", "exige": "clinica"},
 }
 
 ## Compras únicas. Cada uma aparece na loja quando o hotel chega ao nível.
+## `exige` é o item que precisa ser comprado antes.
 const ITENS := {
 	"tenis": {"nome": "Tênis confortável", "faz": "você anda 25% mais rápido", "preco": 100, "nivel": 3},
 	"banheira": {"nome": "Banheira melhor", "faz": "banho na metade do tempo", "preco": 150, "nivel": 4},
@@ -96,17 +137,28 @@ const ITENS := {
 	"musica": {"nome": "Música calma", "faz": "mais tempo para separar os pets", "preco": 200, "nivel": 8},
 	"fonte": {"nome": "Fonte de água", "faz": "os pets já chegam mais felizes", "preco": 350, "nivel": 9},
 	"estatua": {"nome": "Estátua dourada", "faz": "todas as diárias sobem 10%", "preco": 700, "nivel": 10},
+	"clinica": {"nome": "Clínica veterinária", "faz": "pets pedem vacina, e cada uma rende 45 moedas", "preco": 1000, "nivel": 11},
+	"tratamento": {"nome": "Sala de tratamento", "faz": "chegam pets doentes, e cada cura rende 90 moedas", "preco": 1800, "nivel": 13, "exige": "clinica"},
+	"sala_equipe": {"nome": "Sala da equipe", "faz": "você pode ter 3 funcionários", "preco": 2500, "nivel": 15},
+	"pronto_socorro": {"nome": "Pronto-socorro", "faz": "emergências com tempo contado, 160 moedas cada", "preco": 3000, "nivel": 16, "exige": "tratamento"},
+	"equipamento": {"nome": "Equipamento moderno", "faz": "atendimento na clínica na metade do tempo", "preco": 3000, "nivel": 17, "exige": "clinica"},
+	"purificador": {"nome": "Purificador de ar", "faz": "doença não passa mais na área comum", "preco": 3500, "nivel": 18, "exige": "tratamento"},
+	"recuperacao": {"nome": "Cantinho da recuperação", "faz": "ser atendido na clínica agrada o dobro", "preco": 4000, "nivel": 19, "exige": "clinica"},
+	"estrelas": {"nome": "Placa de cinco estrelas", "faz": "todas as diárias sobem mais 15%", "preco": 8000, "nivel": 20},
 }
 
 ## Nível em que o resto é liberado. O que não está aqui nem em ITENS vale desde o começo.
 const NIVEL_DE := {
 	"petisco": 2, "limpeza": 2, "espaco": 3, "tratador": 4, "vip": 5,
-	"comedouro": 6, "banhista": 6, "monitor": 8,
+	"comedouro": 6, "banhista": 6, "monitor": 8, "desafio": 12, "veterinario": 14,
 }
 const NOME_LIBERADO := {
 	"petisco": "Petiscos", "espaco": "Novos espaços", "vip": "Hóspedes VIP", "comedouro": "Comedouro automático",
+	"desafio": "Desafio do dia",
 }
-const NIVEL_FINAL := 10
+const NIVEL_FINAL := 20
+## Daqui em diante, a loja só anuncia o que está a até 3 níveis de distância.
+const NIVEL_AVANCADO := 10
 ## Depois do último desbloqueio, cada nível novo dá este prêmio.
 const PREMIO_NIVEL := 100
 const REPUTACAO_CONTENTE := 2
@@ -115,7 +167,8 @@ const REPUTACAO_SATISFEITO := 1
 const NOME_ESPECIE := {"cao": "cão", "gato": "gato"}
 const NOME_TEMPERAMENTO := {"calmo": "calmo", "brincalhao": "brincalhão", "territorial": "territorial"}
 const NOME_ESPECIAL := {"": "", "remedio": "remédio", "dieta": "dieta especial"}
-const NOME_PEDIDO := {"comida": "comida", "banho": "banho", "brincar": "brincar", "remedio": "remédio"}
+const NOME_PEDIDO := {"comida": "comida", "banho": "banho", "brincar": "brincar", "remedio": "remédio",
+	"vacina": "vacina", "tratamento": "tratamento", "emergencia": "socorro urgente"}
 
 const NOMES := [
 	"Thor", "Mel", "Luna", "Bidu", "Nina", "Fred", "Amora", "Simba", "Pipoca", "Tobias",
@@ -204,6 +257,48 @@ static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := f
 	return lista
 
 
+## Acrescenta aos hóspedes do dia o que eles precisam da clínica, conforme o que ela oferece.
+## Usa um sorteio à parte: comprar a clínica não muda quem chega nem o resto dos pedidos.
+static func casos_da_clinica(hospedes: Array[Dictionary], semente: int, dia: int, itens: Array, clientes := {}) -> void:
+	if not "clinica" in itens:
+		return
+	var vacinas := 0
+	var doentes := 0
+	for i in hospedes.size():
+		var h := hospedes[i]
+		var sorteio := RandomNumberGenerator.new()
+		sorteio.seed = hash([semente, dia, i, "clinica"])
+		var ultima: int = clientes.get(h.nome, {}).get("vacinado", 0)
+		h.imune = ultima > 0 and dia - ultima < VALIDADE_VACINA
+		var adoeceu := sorteio.randf() < (CHANCE_DOENTE_VACINADO if h.imune else CHANCE_DOENTE)
+		var hora := sorteio.randf_range(5, 90)
+		if "tratamento" in itens and adoeceu and doentes < DOENTES_POR_DIA:
+			doentes += 1
+			h.pedidos.append(_pedido("tratamento", 2.0))
+		elif not h.imune and vacinas < VACINAS_POR_DIA:
+			vacinas += 1
+			h.pedidos.append(_pedido("vacina", hora))
+	if "pronto_socorro" in itens and not hospedes.is_empty():
+		var sorteio := RandomNumberGenerator.new()
+		sorteio.seed = hash([semente, dia, "emergencia"])
+		if sorteio.randf() < CHANCE_EMERGENCIA:
+			hospedes[sorteio.randi_range(0, hospedes.size() - 1)].pedidos.append(_pedido("emergencia", sorteio.randf_range(60, 150)))
+
+
+static func pede(hospede: Dictionary, tipo: String) -> bool:
+	return hospede.pedidos.any(func(p: Dictionary) -> bool: return p.tipo == tipo)
+
+
+## O desafio que o dia oferece. Não se repete em dias seguidos.
+static func desafio(semente: int, dia: int) -> String:
+	var tipos := DESAFIOS.keys()
+	var sorteio := RandomNumberGenerator.new()
+	sorteio.seed = hash(["desafio", semente])
+	# São cinco, um número primo: qualquer passo fixo de 1 a 4 percorre todos.
+	var passo := sorteio.randi_range(1, tipos.size() - 1)
+	return tipos[(sorteio.randi_range(0, tipos.size() - 1) + dia * passo) % tipos.size()]
+
+
 static func _pedido(tipo: String, hora: float) -> Dictionary:
 	return {"tipo": tipo, "hora": hora, "estado": "futuro", "espera": 0.0}
 
@@ -218,6 +313,8 @@ static func diaria(hospede: Dictionary, itens: Array = []) -> int:
 		valor *= FATOR_VIP
 	if "estatua" in itens:
 		valor *= 1.1
+	if "estrelas" in itens:
+		valor *= 1.15
 	return roundi(valor)
 
 

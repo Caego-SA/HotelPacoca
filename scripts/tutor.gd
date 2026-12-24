@@ -26,7 +26,7 @@ func passo(dt: float) -> bool:
 	if falta.length() > 0.1:
 		position = position.move_toward(alvo, VELOCIDADE * dt)
 		rotation.y = lerp_angle(rotation.y, atan2(falta.x, falta.z), minf(1.0, dt * 10.0))
-		Formas.animar(_animacoes, "walk")
+		Personagens.andar(_animacoes, VELOCIDADE)
 		return false
 	if _saindo:
 		return true

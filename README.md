@@ -11,12 +11,16 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 | Tecla | Ação |
 | --- | --- |
 | WASD ou setas | Andar |
-| E ou espaço | Cuidar: comida, banho, remédio, limpeza, separar, carinho |
+| E ou espaço | Cuidar: comida, banho, remédio, clínica, limpeza, separar, carinho |
 | Q | Pegar o pet pela guia, ou deixá-lo no lugar |
 | R | Dar um petisco, depois de liberado |
 | F | Encerrar o dia, quando tudo estiver pronto |
 | Esc ou P | Pausar |
 | M | Ligar ou desligar o som |
+
+## Depois do nível 10
+
+O hotel continua a crescer até o nível 20. A clínica veterinária (nível 11) traz as vacinas e, com novas compras, pets doentes, emergências com tempo contado e um veterinário para contratar. Um pet doente contamina, na área comum, quem não está com a vacina em dia. A partir do nível 12, cada dia oferece um desafio com aposta e prêmio.
 
 ## Desenvolvimento
 
@@ -45,7 +49,7 @@ Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no Git
 | `scripts/partida.gd` | O que o jogador possui, o nível, as compras e o salvamento |
 | `scripts/hotel.gd` | O andamento do dia e as regras dos cuidados |
 | `scripts/pet.gd`, `jogador.gd`, `funcionario.gd` | Os personagens |
-| `scripts/mapa.gd` | O cenário e os obstáculos |
+| `scripts/mapa.gd` | O cenário, os obstáculos e o lugar da cama, da comida e do banheiro em cada espaço |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |
 | `scripts/personagens.gd` | Os modelos, as pelagens, a coleira e as animações de pets e pessoas |
 | `arte/` | Os modelos, com suas licenças, e os shaders das pelagens e das faces planas |

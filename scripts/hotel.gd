@@ -30,6 +30,9 @@ var _total_hospedes := 0
 ## Objetivos cumpridos e níveis alcançados hoje, para o resumo.
 var _cumpridos: Array[Dictionary] = []
 var _niveis: Array[int] = []
+## Serviços da clínica feitos hoje: tipo -> quantos.
+var _servicos := {}
+var _desafio_perdido := false
 
 
 func _ready() -> void:
@@ -138,6 +141,8 @@ func abrir_hotel() -> void:
 	relogio = 0.0
 	_cumpridos.clear()
 	_niveis.clear()
+	_servicos.clear()
+	_desafio_perdido = false
 	_chegadas = partida.hospedes()
 	_total_hospedes = _chegadas.size()
 	for funcao in partida.funcionarios:
@@ -173,7 +178,7 @@ func encerrar_dia() -> void:
 		var coracoes := 0
 		if p.satisfacao >= 80.0:
 			coracoes = 2 if p.carinhos >= Regras.CARINHOS_POR_DIA else 1
-		coracoes = partida.anotar_visita(p.hospede, coracoes)
+		coracoes = partida.anotar_visita(p.hospede, coracoes, p.vacinado_hoje)
 		var amizade: int = partida.clientes[p.hospede.nome].coracoes
 		if coracoes > 0:
 			registrar("coracoes", coracoes)
@@ -182,7 +187,12 @@ func encerrar_dia() -> void:
 		contas.append({"hospede": p.hospede, "satisfacao": p.satisfacao, "valor": valor, "faltas": faltas,
 			"coracoes": coracoes, "amizade": amizade})
 	partida.moedas += recebido
-	registrar("recebido", recebido)
+	var da_clinica := 0
+	for tipo in _servicos:
+		da_clinica += Regras.SERVICOS[tipo].valor * _servicos[tipo]
+		reputacao += Regras.SERVICOS[tipo].reputacao * _servicos[tipo]
+	partida.moedas += da_clinica
+	registrar("recebido", recebido + da_clinica)
 	if pets.all(func(p: Pet) -> bool: return p.brigas == 0):
 		registrar("paz")
 	var fiscal := ""
@@ -191,6 +201,13 @@ func encerrar_dia() -> void:
 		if fiscal == "aprovado":
 			partida.moedas += Regras.MOEDAS_FISCAL
 			reputacao += Regras.REPUTACAO_FISCAL
+	var desafio := ""
+	if partida.desafio_aceito:
+		desafio = "vencido" if desafio_cumprido() else "perdido"
+		if desafio == "vencido":
+			partida.moedas += Regras.DESAFIOS[partida.desafio()].premio
+			reputacao += Regras.DESAFIOS[partida.desafio()].reputacao
+			registrar("desafios")
 	_ganhar_reputacao(reputacao)
 	var salarios := partida.pagar_salarios()
 	var custo := 0
@@ -198,12 +215,39 @@ func encerrar_dia() -> void:
 		custo += Regras.FUNCIONARIOS[f].salario
 	resumo = {"dia": partida.dia, "contas": contas, "recebido": recebido, "salarios": custo, "sairam": salarios.sairam,
 		"cumpridos": _cumpridos.duplicate(), "niveis": _niveis.duplicate(), "fiscal": fiscal, "amigos": amigos,
+		"servicos": _servicos.duplicate(), "clinica": da_clinica, "desafio": desafio, "qual_desafio": partida.desafio(),
 		"enfeites": partida.enfeites().filter(func(e: String) -> bool: return not e in enfeites)}
 	partida.dia += 1
+	partida.desafio_aceito = false
 	resumo.salvo = partida.salvar()
 	som.agua(false)
 	som.tocar("fim" if _niveis.is_empty() else "nivel")
 	_mudar_fase(Fase.RESUMO)
+
+
+## Se o desafio já não pode mais ser cumprido hoje. "Contentes" e "carinhoso" só se decidem no fim.
+func desafio_perdido() -> bool:
+	match partida.desafio():
+		"paz":
+			return pets.any(func(p: Pet) -> bool: return p.brigas > 0)
+		"pontual":
+			return pets.any(func(p: Pet) -> bool: return p.hospede.pedidos.any(func(q: Dictionary) -> bool: return q.espera > Regras.ESPERA_PONTUAL))
+	return false
+
+
+func desafio_cumprido() -> bool:
+	match partida.desafio():
+		"contentes":
+			return pets.all(func(p: Pet) -> bool: return p.satisfacao >= 80.0)
+		"carinhoso":
+			return pets_com_carinho() >= Regras.PETS_CARINHOSO
+		"sozinho":
+			return equipe.is_empty()
+	return not desafio_perdido()
+
+
+func pets_com_carinho() -> int:
+	return pets.filter(func(p: Pet) -> bool: return p.carinhos >= Regras.CARINHOS_POR_DIA).size()
 
 
 func registrar(tipo: String, quantidade := 1) -> void:
@@ -259,12 +303,25 @@ func _passo(dt: float) -> void:
 	for p in pets:
 		p.conforto = 0.6 if "caminhas" in partida.itens and p.lugar == Pet.Lugar.ESPACO else 1.0
 		p.passar_tempo(dt, _incomodos(p))
+		_vigiar_emergencia(p)
 		p.mover(dt)
 		if p.vai_sujar():
-			_sujar(p)
+			if p.lugar == Pet.Lugar.ESPACO and sujeira_no_banheiro(p.espaco) == null:
+				p.ir_ao_banheiro()
+			else:
+				_sujar(p)
+		if p.passar_afazeres(dt) == "banheiro":
+			_usar_banheiro(p)
 		if p.lugar == Pet.Lugar.ESPACO and p.espaco in partida.comedouros and impedimento("comida", p, null) == "":
 			concluir_cuidado("comida", p, null)
 	_atualizar_area(dt)
+	_espalhar_doenca(dt)
+	if partida.desafio_aceito and not _desafio_perdido and desafio_perdido():
+		_desafio_perdido = true
+		avisar("O desafio de hoje foi perdido")
+	var pessoas: Array[Pessoa] = [jogador]
+	pessoas.append_array(equipe)
+	mapa.arrumar_espacos(pets, pessoas, dt)
 	som.agua(pets.any(func(p: Pet) -> bool: return p.tomando_banho))
 	if relogio >= Regras.DURACAO_DIA:
 		encerrar_dia()
@@ -289,7 +346,10 @@ func _receber(hospede: Dictionary) -> void:
 func _incomodos(p: Pet) -> float:
 	var perda := 0.0
 	for s in sujeiras:
-		if s.position.distance_to(p.position) < Regras.RAIO_SUJEIRA:
+		# No banheiro, a sujeira só incomoda o dono do espaço.
+		var incomoda: bool = p.lugar == Pet.Lugar.ESPACO and p.espaco == s.get_meta("banheiro") if s.has_meta("banheiro") \
+				else s.position.distance_to(p.position) < Regras.RAIO_SUJEIRA
+		if incomoda:
 			perda += Regras.PERDA_SUJEIRA
 	if vizinho_incomoda(p):
 		perda += Regras.PERDA_VIZINHO
@@ -307,6 +367,30 @@ func vizinho_incomoda(p: Pet) -> bool:
 	return false
 
 
+## A sujeira que está no banheiro do espaço, ou null se ele está limpo.
+func sujeira_no_banheiro(i: int) -> Node3D:
+	for s in sujeiras:
+		if s.get_meta("banheiro", -1) == i:
+			return s
+	return null
+
+
+func _usar_banheiro(p: Pet) -> void:
+	var s := Node3D.new()
+	s.set_meta("banheiro", p.espaco)
+	s.set_meta("especie", p.hospede.especie)
+	s.position = Mapa.ponto_do_espaco(p.espaco, Mapa.BANHEIRO)
+	if p.hospede.especie == "gato":
+		for g: Vector2 in [Vector2(-0.12, -0.15), Vector2(0.12, 0.05), Vector2(-0.05, 0.25)]:
+			Formas.esfera(s, 0.11, Vector3(g.x, 0.15, g.y), Color("6b4226"), Vector3(1, 0.7, 1))
+	else:
+		Formas.cilindro(s, 0.24, 0.24, 0.02, Vector3(0, 0.07, -0.12), Color("e8d44d"))
+		Formas.cilindro(s, 0.13, 0.13, 0.02, Vector3(0.1, 0.07, 0.18), Color("e8d44d"))
+	sujeiras.append(s)
+	add_child(s)
+
+
+## Fora do espaço, ou com o banheiro ainda sujo, vai no chão mesmo.
 func _sujar(p: Pet) -> void:
 	var s := Node3D.new()
 	var lado := Vector3(randf_range(-0.6, 0.6), 0, randf_range(0.6, 1.0))
@@ -331,6 +415,8 @@ func limite_area() -> int:
 
 ## O que o acontecimento do dia soma a um cuidado.
 func _extra(tipo: String) -> float:
+	if Regras.SERVICOS.has(tipo):
+		return Regras.GANHO[tipo] if "recuperacao" in partida.itens else 0.0
 	return Regras.GANHO_EVENTO.get(partida.evento(), {}).get(tipo, 0.0)
 
 
@@ -372,6 +458,38 @@ func _atualizar_area(dt: float) -> void:
 				avisar("%s e %s estão se estranhando!" % [a.hospede.nome, b.hospede.nome])
 
 
+## Avisa quando a emergência começa e, se ninguém socorre a tempo, ela vira um tratamento comum.
+func _vigiar_emergencia(p: Pet) -> void:
+	for pedido in p.pendentes():
+		if pedido.tipo != "emergencia":
+			continue
+		if pedido.espera == 0.0:
+			som.tocar("sino")
+			som.voz_do_pet(p)
+			avisar("Emergência! Leve %s à clínica" % p.hospede.nome)
+		elif pedido.espera >= Regras.PRAZO_EMERGENCIA and not p.na_mesa:
+			pedido.tipo = "tratamento"
+			p.mudar_satisfacao(-Regras.PERDA_EMERGENCIA)
+			flutuou.emit(p.position, "-%d" % Regras.PERDA_EMERGENCIA, false)
+			avisar("O socorro demorou, e %s agora precisa de tratamento" % p.hospede.nome)
+
+
+## Na área comum, um pet doente passa a doença para quem não está vacinado.
+func _espalhar_doenca(dt: float) -> void:
+	if not "tratamento" in partida.itens or "purificador" in partida.itens:
+		return
+	var na_area := pets_na_area()
+	if not na_area.any(func(p: Pet) -> bool: return p.doente()):
+		return
+	for p in na_area:
+		if p.imune():
+			continue
+		p.exposicao += dt
+		if p.exposicao >= Regras.TEMPO_CONTAGIO:
+			p.hospede.pedidos.append({"tipo": "tratamento", "hora": p.tempo, "estado": "pendente", "espera": 0.0})
+			avisar("%s pegou a doença na área comum" % p.hospede.nome)
+
+
 func _brigar(a: Pet, b: Pet) -> void:
 	for p: Pet in [a, b]:
 		p.mudar_satisfacao(-Regras.PERDA_CONFLITO)
@@ -398,6 +516,7 @@ func guiar(quem: Pessoa, p: Pet) -> bool:
 	if quem.guiando != null or p.guia != null:
 		return false
 	_apaziguar(p)
+	p.interromper()
 	p.brincando = 0.0
 	p.lugar = Pet.Lugar.GUIADO
 	p.guia = quem
@@ -439,7 +558,8 @@ func soltar_na_area(quem: Pessoa) -> bool:
 
 func duracao(tipo: String) -> float:
 	var d: float = Regras.DURACAO[tipo]
-	return d * 0.5 if tipo == "banho" and "banheira" in partida.itens else d
+	var ajuda := "banheira" if tipo == "banho" else ("equipamento" if Regras.SERVICOS.has(tipo) else "")
+	return d * 0.5 if ajuda in partida.itens else d
 
 
 func _racao_de(p: Pet) -> String:
@@ -471,7 +591,20 @@ func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
 			for p in pets:
 				if p != alvo and p.tomando_banho:
 					return "A banheira está ocupada"
+		"vacina", "tratamento", "emergencia":
+			if alvo.guia == null or alvo.guia != quem:
+				return "Leve %s pela guia até a clínica" % alvo.hospede.nome
+			if partida.estoque[Regras.SERVICOS[tipo].suprimento] <= 0:
+				return "Acabaram as vacinas" if tipo == "vacina" else "Acabaram os kits de tratamento"
+			for p in pets:
+				if p != alvo and p.na_mesa:
+					return "A mesa da clínica está ocupada"
 	return ""
+
+
+## Se o cuidado só não começa porque outro pet está na banheira ou na mesa.
+func so_falta_a_vez(tipo: String, alvo: Node3D, quem: Pessoa) -> bool:
+	return alvo is Pet and alvo.pendente(tipo) and impedimento(tipo, alvo, quem) in ["A banheira está ocupada", "A mesa da clínica está ocupada"]
 
 
 func pode_cuidar(tipo: String, alvo: Node3D, quem: Pessoa) -> bool:
@@ -503,12 +636,19 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 		"comida":
 			partida.estoque[_racao_de(alvo)] -= 1
 			som.tocar("comer")
-			alvo.gesto("eat", 2.5)
+			alvo.comer()
 			alvo.comeu_especial = alvo.comeu_especial or alvo.hospede.especial == "dieta"
 			registrar("refeicoes")
 		"banho":
 			partida.estoque.xampu -= 1
 			registrar("banhos")
+		"vacina", "tratamento", "emergencia":
+			partida.estoque[Regras.SERVICOS[tipo].suprimento] -= 1
+			_servicos[tipo] = _servicos.get(tipo, 0) + 1
+			alvo.vacinado_hoje = alvo.vacinado_hoje or tipo == "vacina"
+			registrar({"vacina": "vacinas", "tratamento": "tratamentos", "emergencia": "emergencias"}[tipo])
+			som.tocar("moeda")
+			avisar("%s: %s, +%d moedas no fim do dia" % [alvo.hospede.nome, "vacina em dia" if tipo == "vacina" else "tudo bem agora", Regras.SERVICOS[tipo].valor])
 	_agradar(alvo, alvo.atender(tipo, _extra(tipo)))
 
 

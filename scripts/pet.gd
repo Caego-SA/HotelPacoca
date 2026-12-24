@@ -14,6 +14,10 @@ var espaco := -1
 var guia: Pessoa = null
 var tempo := 0.0
 var tomando_banho := false
+var na_mesa := false
+## Segundos passados na área comum com um pet doente.
+var exposicao := 0.0
+var vacinado_hoje := false
 var brincando := 0.0
 ## Segundos restantes do aviso de conflito; 0 quando está em paz.
 var conflito := 0.0
@@ -28,6 +32,8 @@ var pausa_carinho := 0.0
 var vaga := Vector3.ZERO
 ## Multiplica as perdas; as caminhas macias o reduzem.
 var conforto := 1.0
+## O que vai fazer no próprio espaço, em ordem: {tipo: "comer" ou "banheiro", resta}.
+var afazeres: Array[Dictionary] = []
 var _sujeiras: Array = []
 var _destino := Vector3.ZERO
 var _corpo: Node3D
@@ -57,6 +63,23 @@ func pendentes() -> Array[Dictionary]:
 		if p.estado == "pendente":
 			lista.append(p)
 	return lista
+
+
+func doente() -> bool:
+	return pendente("tratamento")
+
+
+## Vacina em dia, ou já tratado hoje: não pega a doença dos outros.
+func imune() -> bool:
+	return vacinado_hoje or hospede.get("imune", false) or Regras.pede(hospede, "tratamento")
+
+
+## O serviço da clínica mais urgente que este pet espera, ou "".
+func servico() -> String:
+	for tipo in ["emergencia", "tratamento", "vacina"]:
+		if pendente(tipo):
+			return tipo
+	return ""
 
 
 func tudo_feito() -> bool:
@@ -102,14 +125,53 @@ func passar_tempo(dt: float, incomodos: float) -> void:
 
 
 func aceita_carinho() -> bool:
-	return carinhos < Regras.CARINHOS_POR_DIA and pausa_carinho <= 0.0 and rival == null and not tomando_banho
+	return carinhos < Regras.CARINHOS_POR_DIA and pausa_carinho <= 0.0 and rival == null and not tomando_banho and not na_mesa
 
 
 func vai_sujar() -> bool:
-	if tomando_banho or _sujeiras.is_empty() or tempo < _sujeiras[0]:
+	if tomando_banho or na_mesa or not afazeres.is_empty() or _sujeiras.is_empty() or tempo < _sujeiras[0]:
 		return false
 	_sujeiras.pop_front()
 	return true
+
+
+func comer() -> void:
+	afazeres.append({"tipo": "comer", "resta": Regras.TEMPO_COMER})
+
+
+func ir_ao_banheiro() -> void:
+	afazeres.append({"tipo": "banheiro", "resta": Regras.TEMPO_BANHEIRO})
+
+
+## Ao sair do espaço, quem ia ao banheiro fica com vontade.
+func interromper() -> void:
+	if afazeres.any(func(a: Dictionary) -> bool: return a.tipo == "banheiro"):
+		_sujeiras.push_front(tempo + Regras.TEMPO_SEGURAR)
+	afazeres.clear()
+
+
+func tem_racao() -> bool:
+	return afazeres.any(func(a: Dictionary) -> bool: return a.tipo == "comer")
+
+
+## Avança o que o pet faz no espaço. Devolve o que ele acabou de terminar, ou "".
+func passar_afazeres(dt: float) -> String:
+	if afazeres.is_empty() or not _chegou():
+		return ""
+	afazeres[0].resta -= dt
+	return afazeres.pop_front().tipo if afazeres[0].resta <= 0.0 else ""
+
+
+func _canto() -> String:
+	return "cama" if afazeres.is_empty() else afazeres[0].tipo
+
+
+func _parada() -> Vector3:
+	return Mapa.ponto_do_espaco(espaco, Mapa.PARADA[_canto()])
+
+
+func _chegou() -> bool:
+	return lugar == Lugar.ESPACO and position.distance_to(_parada()) < 0.05
 
 
 ## O que faltou na estadia, para o resumo do dia. Aplica a perda da necessidade especial.
@@ -122,7 +184,7 @@ func fechar_conta() -> Array[String]:
 		if p.estado != "feito" and not vistos.has(p.tipo):
 			vistos[p.tipo] = true
 			faltas.append("faltou " + Regras.NOME_PEDIDO[p.tipo])
-	if vistos.has("remedio") or (hospede.especial == "dieta" and not comeu_especial):
+	if vistos.has("remedio") or vistos.has("tratamento") or vistos.has("emergencia") or (hospede.especial == "dieta" and not comeu_especial):
 		mudar_satisfacao(-Regras.PERDA_ESPECIAL)
 	if brigas > 0:
 		faltas.append("se estranhou com outro pet")
@@ -133,16 +195,19 @@ func mover(dt: float) -> void:
 	var antes := position
 	if tomando_banho:
 		position = Mapa.BANHEIRA + Vector3(0, 0.45, 0)
+	elif na_mesa:
+		position = Mapa.MESA + Vector3(0, 0.82, 0)
 	elif guia != null:
 		var d := guia.position - position
 		d.y = 0
 		if d.length() > 1.0:
-			position += d.normalized() * (d.length() - 1.0) * minf(1.0, dt * 10.0)
+			var mira := Mapa.pelo_portao(position, guia.position)
+			position = position.move_toward(Vector3(mira.x, position.y, mira.z), (d.length() - 1.0) * minf(1.0, dt * 10.0))
 		position.y = 0
 	elif lugar == Lugar.RECEPCAO:
 		position = position.move_toward(vaga, dt * 3.0)
 	elif lugar == Lugar.ESPACO:
-		position = position.move_toward(Mapa.centro_espaco(espaco) + Vector3(0.4, 0.1, -0.1), dt * 3.0)
+		position = position.move_toward(Mapa.pelo_portao(position, _parada()), dt * 3.0)
 	elif lugar == Lugar.AREA:
 		if rival != null:
 			var ate := rival.position - position
@@ -157,10 +222,10 @@ func mover(dt: float) -> void:
 	var andou := position - antes
 	andou.y = 0
 	var andando := andou.length() > dt * 0.3
-	if andando and not tomando_banho:
+	if andando and not tomando_banho and not na_mesa:
 		_virar(andou)
 	elif lugar == Lugar.ESPACO:
-		_virar(Vector3(-0.2, 0, 1))  # Descansa de frente para a câmera.
+		_virar(Mapa.OLHAR[_canto()])  # Na cama, descansa de frente para a câmera.
 	_resta_gesto -= dt
 	_escolher_animacao(andando)
 
@@ -176,11 +241,15 @@ func _escolher_animacao(andando: bool) -> void:
 		Formas.animar(_animacoes, "scared")
 	elif tomando_banho:
 		Formas.animar(_animacoes, "shake")
-	elif _resta_gesto > 0.0:
+	elif not andando and _canto() == "comer":
+		Formas.animar(_animacoes, "eat")
+	elif _resta_gesto > 0.0 and not (andando and lugar == Lugar.ESPACO):
 		Formas.animar(_animacoes, _gesto)
+	elif na_mesa:
+		Formas.animar(_animacoes, "idle")
 	elif andando:
 		Formas.animar(_animacoes, "run" if guia != null or brincando > 0.0 else "walk")
-	elif lugar == Lugar.ESPACO and satisfacao >= 80.0 and pendentes().is_empty():
+	elif lugar == Lugar.ESPACO and afazeres.is_empty() and satisfacao >= 80.0 and pendentes().is_empty():
 		Formas.animar(_animacoes, "sleep")
 	else:
 		Formas.animar(_animacoes, "idle")

@@ -17,10 +17,15 @@ func _rodar() -> void:
 	await _testar_consequencias()
 	await _testar_funcionarios()
 	await _testar_caminhos()
+	await _testar_corpo_acompanha()
+	await _testar_espacos()
 	_testar_eventos_e_amizade()
 	await _testar_novidades_do_dia()
+	await _testar_clinica()
+	_testar_desafios()
 	await _testar_tres_dias()
 	await _testar_progressao_longa()
+	await _testar_depois_do_nivel_10()
 	print("%d verificações, %d falhas" % [_feitos, _falhas])
 	quit(1 if _falhas > 0 else 0)
 
@@ -189,9 +194,15 @@ func _testar_funcionarios() -> void:
 		var h := _hotel()
 		h.partida.estoque = {"racao": 20, "racao_especial": 0, "xampu": 20}
 		h.partida.funcionarios.append(funcao)
+		if funcao == "veterinario":
+			h.partida.itens.assign(["clinica", "tratamento"])
+			h.partida.estoque.merge({"vacina": 1, "kit": 1})
 		var a := _hospede("cao")
 		var b := _hospede("cao", "brincalhao")
 		a.sujeiras = [5.0, 60.0]
+		if funcao == "veterinario":
+			a.pedidos.append(Regras._pedido("vacina", 10.0))
+			b.pedidos.append(Regras._pedido("tratamento", 10.0))
 		_abrir(h, [a, b])
 		h.jogador.position = Vector3(0, 0, 0)
 		h.avancar(280)
@@ -201,6 +212,7 @@ func _testar_funcionarios() -> void:
 			"banhista": ok = h.partida.estoque.xampu == 18
 			"monitor": ok = h.pets.all(func(p: Pet) -> bool: return not p.pendente("brincar"))
 			"limpeza": ok = h.sujeiras.is_empty()
+			"veterinario": ok = h.partida.estoque.vacina == 0 and h.partida.estoque.kit == 0
 		_confere(ok, funcao + " cumpre a função")
 		_confere(h.pets.all(func(p: Pet) -> bool: return p.lugar == Pet.Lugar.ESPACO), funcao + " devolve os pets aos espaços")
 		h.free()
@@ -222,6 +234,89 @@ func _testar_caminhos() -> void:
 	h.avancar(40)
 	_confere(h.sujeiras.is_empty(), "limpeza chega ao canto da área comum")
 	_confere(h.pets[0].lugar == Pet.Lugar.ESPACO, "monitor traz o pet do fundo da área comum")
+	h.free()
+	await process_frame
+
+
+## O corpo desenhado precisa ficar onde a pessoa está, sem se adiantar e voltar durante o movimento.
+func _testar_corpo_acompanha() -> void:
+	var h := _hotel()
+	h.partida.funcionarios.append("limpeza")
+	_abrir(h, [_hospede("cao")])
+	for p: Pessoa in [h.jogador, h.equipe[0]]:
+		var esqueleto: Skeleton3D = p.find_children("*", "Skeleton3D", true, false)[0]
+		var quadril := esqueleto.find_bone("Bip01")
+		for velocidade in [1.5, Regras.VELOCIDADE_FUNCIONARIO, Regras.VELOCIDADE_JOGADOR, Regras.VELOCIDADE_JOGADOR * Regras.FATOR_TENIS]:
+			var maior := 0.0
+			for i in 60:
+				p.andar(Vector3.RIGHT if i < 30 else Vector3.LEFT, velocidade, 1.0 / 30.0)
+				p._animacoes.advance(1.0 / 30.0)
+				var corpo := esqueleto.global_transform * esqueleto.get_bone_global_pose(quadril).origin
+				maior = maxf(maior, Vector2(corpo.x - p.position.x, corpo.z - p.position.z).length())
+			_confere(maior < 0.3, "o corpo acompanha a pessoa a %.1f m/s (distância %.2f)" % [velocidade, maior])
+	h.free()
+	await process_frame
+
+
+## Cama, comida e banheiro ficam em cantos diferentes, e só se passa pela grade no portão.
+func _testar_espacos() -> void:
+	var h := _hotel()
+	_abrir(h, [_hospede("cao"), _hospede("gato")])
+	h.jogador.position = Vector3(0, 0, 0)
+	h.partida.estoque.racao = 9
+	var furou := false
+	var usou := {}
+	for p in h.pets:
+		p.position = Vector3(3, 0, -2)
+		p.hospede.pedidos.clear()
+	for passo in 300:
+		var antes := h.pets.map(func(p: Pet) -> Vector3: return p.position)
+		h.avancar(1.0 / 30.0)
+		for i in 2:
+			var p := h.pets[i]
+			if (antes[i].z > Mapa.GRADE) != (p.position.z > Mapa.GRADE):
+				furou = furou or absf(p.position.x - Mapa.centro_espaco(i).x) > Mapa.VAO_PORTAO / 2.0
+	_confere(not furou and h.pets.all(func(p: Pet) -> bool: return p._chegou()), "os pets chegam à cama passando pelo portão")
+
+	for p in h.pets:
+		p._sujeiras = [0.0]
+		p.comer()
+	for passo in 600:
+		h.avancar(1.0 / 30.0)
+		for p in h.pets:
+			if p._chegou():
+				usou[p._canto()] = p.position
+	_confere(usou.size() == 3 and usou.cama.distance_to(usou.comer) > 0.8 and usou.comer.distance_to(usou.banheiro) > 0.8, "o pet dorme, come e vai ao banheiro em cantos diferentes")
+	_confere(h.sujeiras.size() == 2 and h.sujeira_no_banheiro(0) != null and h.sujeira_no_banheiro(1) != null, "no espaço, a sujeira fica no banheiro")
+	_confere(h.mapa._banheiros[0].cao.visible and not h.mapa._banheiros[0].gato.visible, "cão tem tapete higiênico")
+	_confere(h.mapa._banheiros[1].gato.visible and not h.mapa._banheiros[1].cao.visible, "gato tem caixinha de areia")
+	_confere(not h.mapa._banheiros[2].gato.visible and not h.mapa._banheiros[2].cao.visible, "espaço vazio não tem banheiro")
+
+	h.pets[0]._sujeiras = [0.0]
+	h.avancar(0.1)
+	_confere(h.sujeiras.size() == 3 and not h.sujeiras[2].has_meta("banheiro"), "com o banheiro sujo, vai no chão")
+	h.jogador.position = Vector3(Mapa.centro_espaco(1).x, 0, -3.3)
+	h.partida.estoque.racao = 0
+	_confere(h.jogador.opcao_cuidar().get("texto") == "Limpar a caixinha de areia", "da entrada do espaço alcança o banheiro")
+	h.jogador.apertar_cuidar()
+	h.avancar(Regras.DURACAO.limpar + 0.1)
+	_confere(h.sujeira_no_banheiro(1) == null, "o banheiro fica limpo")
+
+	h.pets[1]._sujeiras = [0.0]
+	h.avancar(0.2)
+	h.guiar(h.jogador, h.pets[1])
+	h.avancar(1.0)
+	_confere(h.pets[1].afazeres.is_empty() and h.pets[1]._sujeiras.size() == 1, "tirado do espaço, o pet segura a vontade")
+	h.free()
+
+	# Andar contra a grade não a atravessa; pelo portão, passa.
+	h = _hotel()
+	_abrir(h, [])
+	for x: float in [Mapa.centro_espaco(1).x - 1.0, Mapa.centro_espaco(1).x]:
+		h.jogador.position = Vector3(x, 0, -3)
+		h.jogador.comando = Vector2(0, -1)
+		h.avancar(1.0)
+		_confere((h.jogador.position.z < Mapa.GRADE) == is_equal_approx(x, Mapa.centro_espaco(1).x), "só o portão deixa passar")
 	h.free()
 	await process_frame
 
@@ -337,6 +432,170 @@ func _testar_novidades_do_dia() -> void:
 	await process_frame
 
 
+## Um pet que só tem o pedido dado, já pendente.
+func _paciente(tipo: String) -> Dictionary:
+	var h := _hospede("cao")
+	h.pedidos.clear()
+	if tipo != "":
+		h.pedidos.append(Regras._pedido(tipo, 0.0))
+	return h
+
+
+## Leva pela guia até a mesa e aperta E, como o jogador faria.
+func _atender(h: Hotel, p: Pet) -> void:
+	h.guiar(h.jogador, p)
+	h.jogador.position = Mapa.PONTO_CLINICA
+	h.jogador.apertar_cuidar()
+	h.avancar(Regras.DURACAO.tratamento + 0.2)
+
+
+func _testar_clinica() -> void:
+	var p := Partida.new()
+	p.semente = 5
+	p.dia = 20
+	p.espacos = 8
+	p.nivel = 20
+	p.moedas = 40000
+	var sem_clinica := p.hospedes()
+	_confere(sem_clinica.all(func(h: Dictionary) -> bool: return not Regras.pede(h, "vacina")), "sem a clínica ninguém pede vacina")
+	_confere(not p.comprar_suprimento("vacina", 1) and not p.contratar("veterinario") and not p.comprar_item("tratamento"), "a clínica vem antes do resto")
+	_confere(p.comprar_item("clinica") and p.comprar_item("tratamento") and p.comprar_item("pronto_socorro") and p.contratar("veterinario"), "com a clínica, o resto fica à venda")
+	p.contratar("limpeza")
+	_confere(not p.contratar("monitor") and p.comprar_item("sala_equipe") and p.contratar("monitor"), "a sala da equipe dá lugar ao terceiro funcionário")
+	var com_clinica := p.hospedes()
+	_confere(str(com_clinica) == str(p.hospedes()), "os casos da clínica não mudam ao recarregar")
+	for i in com_clinica.size():
+		_confere(com_clinica[i].nome == sem_clinica[i].nome and str(com_clinica[i].pedidos.slice(0, sem_clinica[i].pedidos.size())) == str(sem_clinica[i].pedidos), "comprar a clínica não troca hóspedes nem pedidos")
+	var visto := {"vacina": 0, "tratamento": 0, "emergencia": 0}
+	for dia in range(20, 60):
+		p.dia = dia
+		var hoje := p.hospedes()
+		for tipo in visto:
+			visto[tipo] += hoje.filter(func(h: Dictionary) -> bool: return Regras.pede(h, tipo)).size()
+		_confere(p.necessidade().vacina <= Regras.VACINAS_POR_DIA, "há um limite de vacinas por dia")
+	_confere(visto.values().all(func(n: int) -> bool: return n > 10), "os três serviços aparecem (%s)" % visto)
+	var nome: String = p.hospedes()[0].nome
+	p.anotar_visita(p.hospedes()[0], 0, true)
+	_confere(p.hospedes()[0].imune and not Regras.pede(p.hospedes()[0], "vacina"), "vacinado não pede vacina de novo")
+	p.completar_objetivos()
+	p.salvar("user://clinica.json")
+	var lida := Partida.carregar("user://clinica.json")
+	_confere(JSON.stringify(lida.para_dados()) == JSON.stringify(p.para_dados()) and lida.clientes[nome].vacinado == p.dia, "a carteirinha de vacinas é salva")
+
+	# Um jogo salvo antes da clínica: nível acima de 10, sem os campos novos.
+	var antiga := p.para_dados().duplicate(true)
+	antiga.nivel = 14
+	antiga.itens = ["estatua"]
+	antiga.funcionarios = ["tratador"]
+	antiga.estoque = {"racao": 3, "racao_especial": 1, "xampu": 2, "petisco": 4}
+	antiga.clientes[nome].erase("vacinado")
+	var q := Partida.de_dados(JSON.parse_string(JSON.stringify(antiga)))
+	_confere(q.estoque.petisco == 4 and q.estoque.vacina == 0 and q.clientes[nome].vacinado == 0 and q.itens == ["estatua"], "jogo salvo antes da clínica continua valendo")
+	_confere(q.comprar_item("clinica") and q.comprar_suprimento("vacina", 2), "quem já passou do nível 10 pode comprar a clínica")
+
+	var h := _hotel()
+	h.partida.itens.assign(["clinica", "tratamento", "pronto_socorro"])
+	h.partida.objetivos.clear()
+	_abrir(h, [_paciente("vacina"), _paciente("tratamento"), _paciente("emergencia")])
+	h.mapa.atualizar(h.partida)
+	h.avancar(0.1)
+	_atender(h, h.pets[0])
+	_confere(h.pets[0].pendente("vacina"), "sem vacina no estoque não atende")
+	h.deixar_no_espaco(h.jogador, 0)
+	h.partida.estoque.merge({"vacina": 1, "kit": 2}, true)
+	for i in 3:
+		_atender(h, h.pets[i])
+		_confere(h.pets[i].tudo_feito() and not h.pets[i].na_mesa, "a clínica atende o pet %d" % i)
+		h.deixar_no_espaco(h.jogador, i)
+	_confere(h.partida.estoque.vacina == 0 and h.partida.estoque.kit == 0, "cada serviço gasta um suprimento")
+	h.encerrar_dia()
+	_confere(h.resumo.clinica == 45 + 90 + 160 and h.partida.moedas == Regras.MOEDAS_INICIAIS + h.resumo.recebido + h.resumo.clinica, "a clínica paga à parte")
+	_confere(h.partida.clientes["cao"].vacinado == 1, "a vacina vai para o álbum")
+	h.free()
+
+	h = _hotel()
+	h.partida.itens.assign(["clinica", "tratamento", "pronto_socorro"])
+	h.partida.estoque.kit = 1
+	_abrir(h, [_paciente("emergencia"), _paciente("vacina")])
+	h.avancar(0.1)
+	h.guiar(h.jogador, h.pets[0])
+	h.jogador.position = Mapa.PONTO_CLINICA
+	h.jogador.apertar_cuidar()
+	_confere(h.pets[0].na_mesa, "o pet sobe na mesa")
+	h.jogador.cancelar()
+	_confere(not h.pets[0].na_mesa, "andar cancela o atendimento")
+	var antes := h.pets[0].satisfacao
+	h.avancar(Regras.PRAZO_EMERGENCIA + 0.5)
+	_confere(h.pets[0].doente() and not h.pets[0].pendente("emergencia") and h.pets[0].satisfacao < antes - Regras.PERDA_EMERGENCIA, "sem socorro a tempo, vira tratamento e o pet se chateia")
+	h.free()
+
+	for caso in ["comum", "vacinado", "purificador"]:
+		h = _hotel()
+		h.partida.itens.assign(["clinica", "tratamento"])
+		if caso == "purificador":
+			h.partida.itens.append("purificador")
+		var sadio := _paciente("")
+		sadio.imune = caso == "vacinado"
+		_abrir(h, [_paciente("tratamento"), sadio])
+		for x in h.pets:
+			h.guiar(h.jogador, x)
+			h.soltar_na_area(h.jogador)
+		h.avancar(Regras.TEMPO_CONTAGIO + 1.0)
+		_confere(h.pets[1].doente() == (caso == "comum"), "contágio na área comum: " + caso)
+		h.free()
+	await process_frame
+
+
+func _testar_desafios() -> void:
+	for semente in 20:
+		var vistos := {}
+		for dia in range(12, 17):
+			vistos[Regras.desafio(semente, dia)] = true
+		_confere(vistos.size() == Regras.DESAFIOS.size(), "cinco dias passam pelos cinco desafios")
+
+	for tipo in Regras.DESAFIOS:
+		for cumprir in [true, false]:
+			var h := _hotel()
+			h.partida.nivel = 12
+			h.partida.espacos = 5
+			h.partida.dia = 20
+			while h.partida.desafio() != tipo:
+				h.partida.dia += 1
+			h.partida.moedas = 1000
+			if tipo == "sozinho":
+				h.partida.funcionarios.append("tratador")
+				_confere(not h.partida.aceitar_desafio(), "com funcionários não aceita o dia sozinho")
+				h.partida.dispensar("tratador")
+			var d: Dictionary = Regras.DESAFIOS[tipo]
+			_confere(h.partida.aceitar_desafio() and not h.partida.aceitar_desafio() and h.partida.moedas == 1000 - d.aposta, "a aposta é paga uma vez")
+			h.partida.desistir_do_desafio()
+			_confere(h.partida.moedas == 1000 and h.partida.aceitar_desafio(), "desistir antes de abrir devolve a aposta")
+			_confere(tipo != "sozinho" or not h.partida.contratar("tratador"), "no dia sozinho não contrata")
+			h.partida.objetivos.clear()
+			var hospedes: Array[Dictionary] = []
+			for i in 5:
+				hospedes.append(_paciente(""))
+				hospedes[i].nome = "pet %d" % i
+			_abrir(h, hospedes)
+			for p in h.pets:
+				p.satisfacao = 90.0
+				p.carinhos = Regras.CARINHOS_POR_DIA
+			if not cumprir:
+				match tipo:
+					"paz": h.pets[0].brigas = 1
+					"pontual": h.pets[0].hospede.pedidos.append({"tipo": "banho", "hora": 0.0, "estado": "feito", "espera": 61.0})
+					"contentes": h.pets[0].satisfacao = 60.0
+					"carinhoso": h.pets[0].carinhos = 1
+					"sozinho": h.equipe.append(null)
+			var fiscal: bool = h.partida.evento() == "fiscal"
+			h.encerrar_dia()
+			h.equipe.erase(null)
+			_confere(h.resumo.desafio == ("vencido" if cumprir else "perdido"), "desafio %s, cumprido: %s" % [tipo, cumprir])
+			_confere(h.partida.moedas == 1000 - d.aposta + h.resumo.recebido + (d.premio if cumprir else 0) + (Regras.MOEDAS_FISCAL if fiscal else 0), "o prêmio do desafio só vem se cumprir")
+			_confere(not h.partida.desafio_aceito, "cada dia pede uma nova aposta")
+			h.free()
+
+
 func _testar_tres_dias() -> void:
 	for semente in range(1, 9):
 		var cuidadoso := _jogar(semente, false)
@@ -357,9 +616,30 @@ func _testar_progressao_longa() -> void:
 	await process_frame
 
 
-func _jogar(semente: int, descuidado: bool, dias := 3, hesitacao := 0.0) -> Dictionary:
+## De um hotel que acabou de chegar ao nível 10, com tudo comprado, até o nível 20.
+func _testar_depois_do_nivel_10() -> void:
+	var p := Partida.new()
+	p.semente = 3
+	p.dia = 15
+	p.nivel = 10
+	p.moedas = 3000
+	p.espacos = 8
+	for id in Regras.ITENS:
+		if Regras.ITENS[id].nivel <= 10:
+			p.itens.append(id)
+	var r := _jogar(3, false, 25, 0.8, p)
+	print("25 dias depois do nível 10: ", r)
+	_confere(r.nivel_por_dia[24] >= 17, "a clínica e os desafios fazem o hotel crescer até perto do nível 20")
+	_confere("clinica" in p.itens and "pronto_socorro" in p.itens, "o dinheiro volta a ter uso")
+	await process_frame
+
+
+func _jogar(semente: int, descuidado: bool, dias := 3, hesitacao := 0.0, de: Partida = null) -> Dictionary:
 	seed(semente)
 	var h := _hotel(semente)
+	if de != null:
+		h.partida = de
+		de.completar_objetivos()
 	var robo: Node = load("res://testes/robo.gd").new(h)
 	robo.descuidado = descuidado
 	robo.hesitacao = hesitacao

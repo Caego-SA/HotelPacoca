@@ -23,7 +23,7 @@ func andar(direcao: Vector3, velocidade: float, dt: float) -> void:
 	direcao = direcao.limit_length(1.0)
 	position = hotel.mapa.corrigir(position + direcao * velocidade * dt, RAIO)
 	rotation.y = lerp_angle(rotation.y, atan2(direcao.x, direcao.z), minf(1.0, dt * 14.0))
-	Formas.animar(_animacoes, "sprint" if velocidade > 4.0 else "walk")
+	Personagens.andar(_animacoes, velocidade)
 
 
 func comecar(tipo: String, alvo: Node3D) -> void:
@@ -33,11 +33,16 @@ func comecar(tipo: String, alvo: Node3D) -> void:
 	rotation.y = atan2(alvo.position.x - position.x, alvo.position.z - position.z)
 	if tipo == "banho":
 		alvo.tomando_banho = true
+	elif Regras.SERVICOS.has(tipo):
+		alvo.na_mesa = true
 
 
 func cancelar() -> void:
-	if cuidado.get("tipo", "") == "banho" and is_instance_valid(cuidado.alvo):
-		cuidado.alvo.tomando_banho = false
+	if ocupada() and is_instance_valid(cuidado.alvo):
+		if cuidado.tipo == "banho":
+			cuidado.alvo.tomando_banho = false
+		elif Regras.SERVICOS.has(cuidado.tipo):
+			cuidado.alvo.na_mesa = false
 	cuidado = {}
 
 
