@@ -10,6 +10,8 @@ const AREA := Rect2(4.0, 1.0, 7.5, 5.5)
 const BANHEIRA := Vector3(-1, 0, 5.2)
 const PONTO_BANHO := Vector3(-1, 0, 3.8)
 const BALCAO := Rect2(-10.5, 5.6, 3.0, 0.8)
+## Por onde os hóspedes entram, no vão do portal.
+const PORTA := Vector3(-6.3, 0, 6.4)
 const MARROM := Color("8a5a34")
 const PAREDE := Color("f7e7cb")
 const RODAPE := Color("c98f5a")
@@ -20,6 +22,9 @@ const MEIAS_PAREDES: Array[Rect2] = [
 	Rect2(-3.3, 4.6, 0.2, 2.4), Rect2(1.1, 4.6, 0.2, 2.4), Rect2(3.6, 4.2, 0.2, 2.8),
 ]
 const PAREDE_AREA := 3.7
+const MANHA := Color("ffe2b0")
+const MEIO_DIA := Color("fff1d6")
+const TARDE := Color("ffc598")
 const CORES_ESPACOS := ["f3c9b5", "bfdce6", "cfe3bf", "f6dfa6"]
 
 var _bloqueios: Array[Node3D] = []
@@ -27,6 +32,11 @@ var _divisorias: Array[Node3D] = []
 var _comedouros: Array[Node3D] = []
 ## Cenário de cada item comprado.
 var _itens := {}
+## Enfeites que o álbum libera, e as bandeiras dos dias de festa.
+var _enfeites := {}
+var _festa: Node3D
+var _sol: DirectionalLight3D
+var _ambiente: Environment
 var _espacos := 0
 
 
@@ -107,6 +117,28 @@ func atualizar(partida: Partida) -> void:
 			_divisorias[i].visible = i in partida.divisorias
 	for id in _itens:
 		_itens[id].visible = id in partida.itens
+	var ganhos := partida.enfeites()
+	for id in _enfeites:
+		_enfeites[id].visible = id in ganhos
+	_festa.visible = partida.evento() == "festa"
+
+
+## A luz acompanha o relógio: manhã dourada, meio-dia claro e fim de tarde laranja.
+## `parte` vai de 0, na abertura, a 1, no fim do dia.
+func iluminar(parte: float, evento: String) -> void:
+	_sol.rotation_degrees = Vector3(-46 - 14 * sin(parte * PI), lerpf(-55, 40, parte), 0)
+	var cor := MANHA.lerp(MEIO_DIA, minf(1.0, parte * 3.0)) if parte < 0.6 else MEIO_DIA.lerp(TARDE, (parte - 0.6) / 0.4)
+	var forca := 0.38 - 0.05 * maxf(0.0, (parte - 0.6) / 0.4)
+	var sombra := Color("dfe6f2").lerp(Color("d9c7dc"), maxf(0.0, (parte - 0.6) / 0.4))
+	if evento == "chuva":
+		cor = cor.lerp(Color("b9cbe0"), 0.75)
+		forca *= 0.55
+		sombra = sombra.lerp(Color("aebfd6"), 0.6)
+	elif evento == "sol":
+		forca *= 1.08
+	_sol.light_color = cor
+	_sol.light_energy = forca
+	_ambiente.ambient_light_color = sombra
 
 
 func _ready() -> void:
@@ -191,6 +223,8 @@ func _ready() -> void:
 
 	_montar_jardim()
 	_montar_itens()
+	_montar_enfeites()
+	_montar_festa()
 
 	# Só o que aparece e some fica separado; cada grupo desses também vira uma malha.
 	var variaveis: Array[Node3D] = []
@@ -199,15 +233,16 @@ func _ready() -> void:
 	variaveis.append_array(_comedouros)
 	for id: String in _itens:
 		variaveis.append(_itens[id])
+	for id: String in _enfeites:
+		variaveis.append(_enfeites[id])
+	variaveis.append(_festa)
 	Formas.fundir(self, variaveis)
 	for n in variaveis:
 		if n != _itens["estatua"]:
 			Formas.fundir(n)
 
 	var sol := DirectionalLight3D.new()
-	sol.rotation_degrees = Vector3(-58, -35, 0)
-	sol.light_energy = 0.38
-	sol.light_color = Color("fff1d6")
+	_sol = sol
 	sol.shadow_enabled = true
 	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sol.directional_shadow_max_distance = 32.0
@@ -220,6 +255,8 @@ func _ready() -> void:
 	ambiente.environment.ambient_light_color = Color("dfe6f2")
 	ambiente.environment.ambient_light_energy = 0.28
 	add_child(ambiente)
+	_ambiente = ambiente.environment
+	iluminar(0.0, "calmo")
 
 
 func _montar_predio() -> void:
@@ -318,6 +355,108 @@ func _montar_jardim() -> void:
 		Formas.cilindro(self, 0.22, 0.18, 0.9, p + Vector3(0, 0.35, 0), Color("8a5a34"))
 		Formas.cilindro(self, 0.85, 0.35, 1.0, p + Vector3(0, 1.2, 0), Color("4f9d69"))
 		Formas.cilindro(self, 0.6, 0.0, 1.0, p + Vector3(0, 2.0, 0), Color("5cb078"))
+	# Arbustos, pedras e flores soltas, sempre nos mesmos lugares.
+	var sorteio := RandomNumberGenerator.new()
+	sorteio.seed = 11
+	for i in 60:
+		var p := Vector3(sorteio.randf_range(-19, 19), -0.1, sorteio.randf_range(-8, 14))
+		if absf(p.x) < 13.6 and p.z < 8.6 or absf(p.x + 6.3) < 1.8 or Rect2(-11.5, 7.5, 11, 4).has_point(Vector2(p.x, p.z)):
+			continue
+		if i % 6 == 0:
+			Formas.esfera(self, 0.55, p + Vector3(0, 0.25, 0), Color("4d9a58"), Vector3(1, 0.8, 1))
+			Formas.esfera(self, 0.4, p + Vector3(0.45, 0.2, 0.15), Color("5fae67"), Vector3(1, 0.8, 1))
+		elif i % 6 == 1:
+			Formas.esfera(self, 0.28, p + Vector3(0, 0.08, 0), Color("bdb7ab"), Vector3(1.2, 0.6, 1))
+		else:
+			for j in 3:
+				var q := p + Vector3(sorteio.randf_range(-0.35, 0.35), 0, sorteio.randf_range(-0.35, 0.35))
+				Formas.caixa(self, Vector3(0.05, 0.3, 0.05), q + Vector3(0, 0.15, 0), Color("4d9a58"))
+				Formas.caixa(self, Vector3(0.17, 0.1, 0.17), q + Vector3(0, 0.33, 0), Color(["fff6e6", "ffd45c", "f28fb0", "b79ae0"][i % 4]))
+	_montar_cerca()
+
+
+## Cerca branca em volta do jardim, com um vão no caminho.
+func _montar_cerca() -> void:
+	for trecho in [[Vector3(-19, 0, 13.5), Vector3(-7.8, 0, 13.5)], [Vector3(-4.8, 0, 13.5), Vector3(19, 0, 13.5)],
+			[Vector3(-19, 0, -9), Vector3(-19, 0, 13.5)], [Vector3(19, 0, -9), Vector3(19, 0, 13.5)]]:
+		var vai: Vector3 = trecho[1] - trecho[0]
+		var meio: Vector3 = (trecho[0] + trecho[1]) / 2.0
+		var deitada := Vector3(vai.length(), 0.08, 0.06) if vai.x != 0.0 else Vector3(0.06, 0.08, vai.length())
+		for y in [0.2, 0.45]:
+			Formas.caixa(self, deitada, meio + Vector3(0, y, 0), CREME)
+		var quantas := int(vai.length() / 0.8)
+		for i in quantas + 1:
+			Formas.caixa(self, Vector3(0.14, 0.75, 0.14), trecho[0] + vai * i / quantas + Vector3(0, 0.27, 0), CREME)
+
+
+func _enfeite(id: String) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	_enfeites[id] = n
+	return n
+
+
+## Bandeirinhas coloridas em um varal entre dois postes.
+func _varal(pai: Node3D, de: Vector3, ate: Vector3, quantas: int) -> void:
+	for p in [de, ate]:
+		Formas.cilindro(pai, 0.07, 0.07, p.y, Vector3(p.x, p.y / 2.0, p.z), RODAPE)
+	var giro := -rad_to_deg(atan2(ate.z - de.z, ate.x - de.x))
+	for i in quantas:
+		var t := (i + 0.5) / quantas
+		var cair := 0.5 * 4.0 * t * (1.0 - t)
+		var ponta := PrismMesh.new()
+		ponta.size = Vector3(0.34, 0.4, 0.03)
+		var b := Formas.peca(pai, ponta, de.lerp(ate, t) - Vector3(0, cair + 0.2, 0), Color(["e4572e", "ffc928", "4f9d69", "3f8fd2", "f28fb0"][i % 5]))
+		b.rotation_degrees = Vector3(0, giro, 180)
+
+
+func _montar_festa() -> void:
+	_festa = Node3D.new()
+	add_child(_festa)
+	_varal(_festa, Vector3(4.1, 2.1, 1.1), Vector3(11.8, 2.1, 1.1), 16)
+	_varal(_festa, Vector3(11.8, 2.1, 1.1), Vector3(11.8, 2.1, 6.8), 12)
+	for x in [4.2, 11.6]:
+		for i in 3:
+			var p := Vector3(x + (i - 1) * 0.28, 2.0 + 0.3 * (i % 2), 6.7)
+			Formas.caixa(_festa, Vector3(0.02, p.y, 0.02), Vector3(p.x, p.y / 2.0, p.z), CREME)
+			Formas.esfera(_festa, 0.26, p, Color(["e4572e", "ffc928", "3f8fd2"][i]), Vector3(1, 1.2, 1))
+
+
+func _montar_enfeites() -> void:
+	var bandeirinhas := _enfeite("bandeirinhas")
+	_varal(bandeirinhas, Vector3(-4.6, 1.9, 9.8), Vector3(1.6, 1.9, 9.8), 14)
+
+	var canteiro := _enfeite("canteiro")
+	Formas.caixa(canteiro, Vector3(3.4, 0.2, 1.0), Vector3(6.0, 0, 9.4), Color("8a5a34"))
+	for i in 7:
+		var p := Vector3(4.6 + i * 0.47, 0, 9.4 + 0.25 * (i % 2))
+		var alto := 0.8 + 0.2 * (i % 3)
+		Formas.caixa(canteiro, Vector3(0.06, alto, 0.06), p + Vector3(0, alto / 2.0, 0), Color("4d9a58"))
+		var flor := Formas.cilindro(canteiro, 0.24, 0.24, 0.05, p + Vector3(0, alto, 0.05), Color("ffc928"))
+		flor.rotation_degrees.x = 50
+		var miolo := Formas.cilindro(canteiro, 0.11, 0.11, 0.08, p + Vector3(0, alto + 0.02, 0.07), Color("6b4226"))
+		miolo.rotation_degrees.x = 50
+
+	var lampioes := _enfeite("lampioes")
+	for p in [Vector3(-7.9, 0, 9.0), Vector3(-4.7, 0, 9.0), Vector3(-7.9, 0, 12.0), Vector3(-4.7, 0, 12.0)]:
+		Formas.cilindro(lampioes, 0.07, 0.06, 1.5, p + Vector3(0, 0.75, 0), Color("4a4038"))
+		Formas.caixa(lampioes, Vector3(0.44, 0.4, 0.44), p + Vector3(0, 1.62, 0), Color("ffe08a"))
+		Formas.cilindro(lampioes, 0.17, 0.04, 0.16, p + Vector3(0, 1.88, 0), Color("4a4038"))
+
+	var arco := _enfeite("arco")
+	for i in 15:
+		var a := PI * i / 14.0
+		var p := Vector3(-6.3 + 1.7 * cos(a), 0.3 + 2.2 * sin(a), 13.5)
+		Formas.esfera(arco, 0.3, p, Color("5aa860"))
+		Formas.esfera(arco, 0.14, p + Vector3(0.08, 0.12, 0.22), Color(["f28fb0", "fff6e6", "ffd45c"][i % 3]))
+
+	var casinha := _enfeite("coreto")
+	var c := Vector3(10.4, 0, 9.6)
+	Formas.caixa(casinha, Vector3(1.4, 1.0, 1.3), c + Vector3(0, 0.5, 0), Color("ffc928"))
+	Formas.caixa(casinha, Vector3(0.6, 0.7, 0.05), c + Vector3(0, 0.35, 0.66), Color("6b4226"))
+	for lado in [-1, 1]:
+		var agua := Formas.caixa(casinha, Vector3(1.1, 0.1, 1.6), c + Vector3(lado * 0.42, 1.25, 0), Color("c4562f"))
+		agua.rotation_degrees.z = -lado * 38
 
 
 func _item(id: String) -> Node3D:

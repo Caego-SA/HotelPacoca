@@ -116,7 +116,7 @@ func _planejar() -> void:
 	if descuidado:
 		# Junta todos na área comum e ignora o resto.
 		for p in hotel.pets:
-			if p.lugar == Pet.Lugar.RECEPCAO and hotel.pets_na_area().size() < Regras.LIMITE_AREA:
+			if p.lugar == Pet.Lugar.RECEPCAO and hotel.pets_na_area().size() < hotel.limite_area():
 				_plano = [{"alvo": p, "tecla": "Q"}, {"ponto": Vector3(6.5, 0, 3.5), "tecla": "Q"}]
 				return
 		return
@@ -139,11 +139,16 @@ func _planejar() -> void:
 			return
 	if not hotel.sujeiras.is_empty():
 		_plano = [{"alvo": hotel.sujeiras[0], "tecla": "E"}]
+		return
+	for p in hotel.pets:
+		if p.lugar == Pet.Lugar.ESPACO and p.guia == null and p.aceita_carinho():
+			_plano = [{"alvo": p, "tecla": "E"}]
+			return
 
 
 func _cabe_na_area(p: Pet) -> bool:
 	var na_area := hotel.pets_na_area()
-	return na_area.size() < Regras.LIMITE_AREA and na_area.all(func(q: Pet) -> bool: return not Regras.se_estranham(p.hospede, q.hospede))
+	return na_area.size() < hotel.limite_area() and na_area.all(func(q: Pet) -> bool: return not Regras.se_estranham(p.hospede, q.hospede))
 
 
 func _entrada(i: int) -> Vector3:

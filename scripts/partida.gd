@@ -17,6 +17,8 @@ var funcionarios: Array[String] = []
 var nivel := 1
 var reputacao := 0
 var objetivos: Array[Dictionary] = []
+## O álbum: nome -> {especie, temperamento, especial, pelo, visitas, coracoes, ultimo}.
+var clientes := {}
 
 
 static func nova() -> Partida:
@@ -31,7 +33,40 @@ func quantos_hospedes() -> int:
 
 
 func hospedes() -> Array[Dictionary]:
-	return Regras.gerar_hospedes(semente, dia, quantos_hospedes(), liberado("vip"))
+	return Regras.gerar_hospedes(semente, dia, quantos_hospedes(), liberado("vip"), clientes)
+
+
+func evento() -> String:
+	return Regras.evento(semente, dia)
+
+
+# --- Amizade ---
+
+## Anota a estadia no álbum. Devolve quantos corações o pet ganhou.
+func anotar_visita(hospede: Dictionary, novos: int) -> int:
+	var c: Dictionary = clientes.get_or_add(hospede.nome, {
+		"especie": hospede.especie, "temperamento": hospede.temperamento, "especial": hospede.especial,
+		"pelo": hospede.pelo, "visitas": 0, "coracoes": 0, "ultimo": 0,
+	})
+	var antes: int = c.coracoes
+	c.coracoes = mini(Regras.CORACOES_MAXIMO, antes + novos)
+	c.visitas += 1
+	c.ultimo = dia
+	if c.coracoes == Regras.CORACOES_MAXIMO and antes < Regras.CORACOES_MAXIMO:
+		moedas += Regras.PRESENTE_MELHOR_AMIGO
+	return c.coracoes - antes
+
+
+func total_coracoes() -> int:
+	return clientes.values().reduce(func(soma: int, c: Dictionary) -> int: return soma + c.coracoes, 0)
+
+
+func enfeites() -> Array[String]:
+	var lista: Array[String] = []
+	for id in Regras.PREMIOS_ALBUM:
+		if total_coracoes() >= Regras.PREMIOS_ALBUM[id].coracoes:
+			lista.append(id)
+	return lista
 
 
 func liberado(o_que: String) -> bool:
@@ -92,8 +127,13 @@ func _pagar(preco: int) -> bool:
 	return true
 
 
+func preco_suprimento(tipo: String) -> int:
+	var preco: int = Regras.PRECO_SUPRIMENTO[tipo]
+	return ceili(preco / 2.0) if evento() == "feira" else preco
+
+
 func comprar_suprimento(tipo: String, quantidade: int) -> bool:
-	if not liberado(tipo) or not _pagar(Regras.PRECO_SUPRIMENTO[tipo] * quantidade):
+	if not liberado(tipo) or not _pagar(preco_suprimento(tipo) * quantidade):
 		return false
 	estoque[tipo] += quantidade
 	return true
@@ -156,7 +196,7 @@ func para_dados() -> Dictionary:
 		"versao": 2, "semente": semente, "dia": dia, "moedas": moedas, "estoque": estoque,
 		"espacos": espacos, "divisorias": divisorias, "comedouros": comedouros,
 		"itens": itens, "funcionarios": funcionarios,
-		"nivel": nivel, "reputacao": reputacao, "objetivos": objetivos,
+		"nivel": nivel, "reputacao": reputacao, "objetivos": objetivos, "clientes": clientes,
 	}
 
 
@@ -181,6 +221,12 @@ static func de_dados(d: Dictionary) -> Partida:
 			"tipo": str(o.tipo), "meta": int(o.meta), "feito": int(o.feito),
 			"moedas": int(o.moedas), "reputacao": int(o.reputacao),
 		})
+	for nome in d.get("clientes", {}):
+		var c: Dictionary = d.clientes[nome]
+		p.clientes[str(nome)] = {
+			"especie": str(c.especie), "temperamento": str(c.temperamento), "especial": str(c.especial),
+			"pelo": int(c.pelo), "visitas": int(c.visitas), "coracoes": int(c.coracoes), "ultimo": int(c.ultimo),
+		}
 	for f in d.funcionarios:
 		p.funcionarios.append(str(f))
 	p.completar_objetivos()

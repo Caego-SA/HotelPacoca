@@ -135,7 +135,7 @@ func _planejar_monitor() -> Array[Dictionary]:
 			if p.espaco >= 0 and _livre(p) and (p.rival != null if em_conflito else not p.pendente("brincar")):
 				alvo = p
 				return [{"faz": "ir_alvo"}, {"faz": "guiar"}, {"faz": "ir", "ponto": _entrada(p)}, {"faz": "espaco"}]
-	if na_area.size() >= Regras.LIMITE_AREA:
+	if na_area.size() >= hotel.limite_area():
 		return []
 	alvo = _mais_urgente("brincar", func(p: Pet) -> bool:
 		return na_area.all(func(q: Pet) -> bool: return not Regras.se_estranham(p.hospede, q.hospede)))

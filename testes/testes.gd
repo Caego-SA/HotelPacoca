@@ -16,6 +16,8 @@ func _rodar() -> void:
 	await _testar_consequencias()
 	await _testar_funcionarios()
 	await _testar_caminhos()
+	_testar_eventos_e_amizade()
+	await _testar_novidades_do_dia()
 	await _testar_tres_dias()
 	await _testar_progressao_longa()
 	print("%d verificações, %d falhas" % [_feitos, _falhas])
@@ -199,6 +201,117 @@ func _testar_caminhos() -> void:
 	h.avancar(40)
 	_confere(h.sujeiras.is_empty(), "limpeza chega ao canto da área comum")
 	_confere(h.pets[0].lugar == Pet.Lugar.ESPACO, "monitor traz o pet do fundo da área comum")
+	h.free()
+	await process_frame
+
+
+func _dia_de(evento: String, semente: int) -> int:
+	for dia in range(2, 20):
+		if Regras.evento(semente, dia) == evento:
+			return dia
+	return -1
+
+
+func _testar_eventos_e_amizade() -> void:
+	_confere(Regras.evento(3, 1) == "calmo", "o primeiro dia é tranquilo")
+	var repetiu := false
+	for semente in 30:
+		var vistos := {}
+		for dia in range(2, 2 + Regras.EVENTOS.size()):
+			vistos[Regras.evento(semente, dia)] = true
+		_confere(vistos.size() == Regras.EVENTOS.size(), "cada ciclo passa por todos os acontecimentos")
+		for dia in range(2, 40):
+			repetiu = repetiu or Regras.evento(semente, dia) == Regras.evento(semente, dia + 1)
+	_confere(not repetiu, "um acontecimento não cai em dois dias seguidos")
+
+	var p := Partida.new()
+	p.semente = 5
+	p.dia = _dia_de("feira", 5)
+	_confere(p.preco_suprimento("racao") == 3 and p.preco_suprimento("racao_especial") == 5, "a feira corta os preços pela metade")
+
+	p = Partida.new()
+	p.semente = 5
+	p.espacos = 8
+	var voltaram := 0
+	for dia in range(1, 25):
+		p.dia = dia
+		var hoje := p.hospedes()
+		_confere(str(hoje) == str(p.hospedes()), "hóspedes não mudam ao recarregar, com clientes")
+		var nomes := {}
+		for h in hoje:
+			nomes[h.nome] = true
+			if h.coracoes > 0:
+				voltaram += 1
+				var c: Dictionary = p.clientes[h.nome]
+				_confere(c.especie == h.especie and c.pelo == h.pelo and c.temperamento == h.temperamento and c.especial == h.especial, "quem volta é o mesmo pet")
+			_confere((h.especial == "remedio") == h.pedidos.any(func(x: Dictionary) -> bool: return x.tipo == "remedio"), "só pede remédio quem precisa")
+		_confere(nomes.size() == hoje.size(), "ninguém chega duas vezes no mesmo dia")
+		for h in hoje:
+			p.anotar_visita(h, 1)
+	_confere(voltaram > 10, "amigos voltam ao hotel")
+	_confere(p.clientes.values().all(func(c: Dictionary) -> bool: return c.coracoes <= Regras.CORACOES_MAXIMO), "a amizade tem limite")
+	p.completar_objetivos()
+	p.salvar("user://amigos.json")
+	var lida := Partida.carregar("user://amigos.json")
+	_confere(lida.clientes.size() == p.clientes.size() and JSON.stringify(lida.para_dados()) == JSON.stringify(p.para_dados()), "o álbum é salvo")
+	for dia in range(25, 45):
+		p.dia = dia
+		lida.dia = dia
+		_confere(str(lida.hospedes()) == str(p.hospedes()), "carregar o jogo não troca quem volta")
+
+	var amigo := _hospede("cao")
+	amigo.coracoes = 5
+	_confere(Regras.pagamento(amigo, 90) == 84 and Regras.pagamento(amigo, 60) == 60, "amigo dá gorjeta maior, só se sair satisfeito")
+	var caixa := p.moedas
+	p.clientes.clear()
+	p.anotar_visita(amigo, 2)
+	p.anotar_visita(amigo, 2)
+	_confere(p.moedas == caixa and p.anotar_visita(amigo, 2) == 1 and p.moedas == caixa + Regras.PRESENTE_MELHOR_AMIGO, "o presente vem uma vez, no quinto coração")
+	p.anotar_visita(amigo, 2)
+	_confere(p.moedas == caixa + Regras.PRESENTE_MELHOR_AMIGO and p.enfeites() == ["bandeirinhas"], "5 corações liberam o primeiro enfeite")
+
+	var sem_album := Partida.new().para_dados()
+	sem_album.erase("clientes")
+	_confere(Partida.de_dados(sem_album).clientes.is_empty(), "jogo salvo antes do álbum continua valendo")
+
+
+func _testar_novidades_do_dia() -> void:
+	var h := _hotel()
+	_abrir(h, [_hospede("cao")])
+	var p := h.pets[0]
+	h.jogador.position = Mapa.centro_espaco(0) + Vector3(0, 0, 2.6)
+	h.partida.estoque.racao = 5
+	for i in Regras.CARINHOS_POR_DIA:
+		_confere(h.jogador.opcao_cuidar().get("tipo") == "carinho", "E faz carinho quando não há outro cuidado")
+		h.jogador.apertar_cuidar()
+		h.avancar(Regras.DURACAO.carinho + 0.1)
+		_confere(p.carinhos == i + 1 and not p.aceita_carinho(), "o carinho conta e pede uma pausa")
+		p.hospede.pedidos.clear()
+		h.avancar(Regras.PAUSA_CARINHO)
+	_confere(not p.aceita_carinho(), "há um limite de carinhos por dia")
+	h.encerrar_dia()
+	_confere(h.partida.clientes["cao"].coracoes == 2, "todos os carinhos valem um coração a mais")
+	h.free()
+
+	for limpo in [true, false]:
+		h = _hotel()
+		h.partida.dia = _dia_de("fiscal", 7)
+		h.partida.objetivos.clear()
+		_abrir(h, [_hospede("cao")])
+		if not limpo:
+			h._sujar(h.pets[0])
+		h.encerrar_dia()
+		_confere(h.resumo.fiscal == ("aprovado" if limpo else "reprovado"), "o fiscal olha as sujeiras")
+		_confere(h.partida.moedas == Regras.MOEDAS_INICIAIS + h.resumo.recebido + (Regras.MOEDAS_FISCAL if limpo else 0), "o prêmio do fiscal só vem com o hotel limpo")
+		h.free()
+
+	h = _hotel()
+	h.partida.dia = _dia_de("festa", 7)
+	_abrir(h, [_hospede("cao"), _hospede("cao"), _hospede("cao"), _hospede("cao")])
+	for q in h.pets:
+		h.guiar(h.jogador, q)
+		h.soltar_na_area(h.jogador)
+	_confere(h.pets_na_area().size() == 4, "na festa cabem mais pets na área comum")
 	h.free()
 	await process_frame
 

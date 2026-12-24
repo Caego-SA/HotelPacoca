@@ -50,7 +50,7 @@ func opcao_cuidar() -> Dictionary:
 			return _opcao("banho", guiando)
 		if guiando.pendente("remedio"):
 			return _opcao("remedio", guiando)
-		return {}
+		return _opcao("carinho", guiando) if guiando.aceita_carinho() else {}
 	for p in hotel.pets:
 		if p.rival != null and _ate(p) < ALCANCE_PET + 0.4:
 			return _opcao("separar", p)
@@ -68,6 +68,10 @@ func opcao_cuidar() -> Dictionary:
 				distancia = _ate(p)
 				melhor = _opcao(tipo, p)
 				break
+	if melhor.is_empty():
+		var p := pet_perto()
+		if p != null and p.guia == null and p.aceita_carinho():
+			return _opcao("carinho", p)
 	return melhor
 
 
@@ -81,6 +85,7 @@ func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 		"remedio": texto = "Dar remédio para " + alvo.hospede.nome
 		"banho": texto = "Dar banho em " + alvo.hospede.nome
 		"separar": texto = "Separar os pets"
+		"carinho": texto = "Fazer carinho em " + alvo.hospede.nome
 	return {"tipo": tipo, "alvo": alvo, "texto": texto}
 
 
@@ -91,8 +96,8 @@ func opcao_guia() -> Dictionary:
 		if i >= 0 and hotel.espaco_livre(i, guiando):
 			return {"acao": "espaco", "espaco": i, "texto": "Deixar no espaço %d" % (i + 1)}
 		if Mapa.na_area(position):
-			if hotel.pets_na_area().size() >= Regras.LIMITE_AREA:
-				return {"texto": "Área comum cheia (máximo 3)", "impedido": true}
+			if hotel.pets_na_area().size() >= hotel.limite_area():
+				return {"texto": "Área comum cheia (máximo %d)" % hotel.limite_area(), "impedido": true}
 			return {"acao": "area", "texto": "Soltar para brincar"}
 		return {"texto": "Leve a um espaço livre ou à área comum", "impedido": true}
 	var p := pet_perto()

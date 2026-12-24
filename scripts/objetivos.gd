@@ -13,6 +13,8 @@ const TEXTOS := {
 	"paz": "Dias sem nenhuma briga: %d",
 	"recebido": "Receba %d moedas em um só dia",
 	"especiais": "Agrade %d pets com necessidade especial",
+	"carinhos": "Faça carinho %d vezes",
+	"coracoes": "Ganhe %d corações de amizade",
 	"vips": "Agrade %d hóspedes VIP",
 }
 
@@ -22,7 +24,7 @@ static func texto(o: Dictionary) -> String:
 
 
 static func disponiveis(partida: Partida) -> Array[String]:
-	var tipos: Array[String] = ["refeicoes", "banhos", "brincadeiras", "limpezas", "contentes", "paz", "recebido"]
+	var tipos: Array[String] = ["refeicoes", "banhos", "brincadeiras", "limpezas", "contentes", "paz", "recebido", "carinhos", "coracoes"]
 	if partida.liberado("petisco"):
 		tipos.append("petiscos")
 	if partida.dia >= Regras.DIA_ESPECIAIS:
@@ -44,6 +46,8 @@ static func criar(tipo: String, partida: Partida) -> Dictionary:
 		"refeicoes": meta = 4 + nivel * 2
 		"banhos", "brincadeiras": meta = 2 + nivel
 		"limpezas": meta = 2 + nivel
+		"carinhos": meta = 3 + nivel
+		"coracoes": meta = 2 + nivel
 		"petiscos": meta = 1 + nivel
 		"contentes": meta = 2 + nivel
 		"paz": meta = 1 + floori(nivel / 4.0)
