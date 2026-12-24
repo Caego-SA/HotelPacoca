@@ -261,10 +261,18 @@ func _passo(dt: float) -> void:
 		p.passar_tempo(dt, _incomodos(p))
 		p.mover(dt)
 		if p.vai_sujar():
-			_sujar(p)
+			if p.lugar == Pet.Lugar.ESPACO and sujeira_no_banheiro(p.espaco) == null:
+				p.ir_ao_banheiro()
+			else:
+				_sujar(p)
+		if p.passar_afazeres(dt) == "banheiro":
+			_usar_banheiro(p)
 		if p.lugar == Pet.Lugar.ESPACO and p.espaco in partida.comedouros and impedimento("comida", p, null) == "":
 			concluir_cuidado("comida", p, null)
 	_atualizar_area(dt)
+	var pessoas: Array[Pessoa] = [jogador]
+	pessoas.append_array(equipe)
+	mapa.arrumar_espacos(pets, pessoas, dt)
 	som.agua(pets.any(func(p: Pet) -> bool: return p.tomando_banho))
 	if relogio >= Regras.DURACAO_DIA:
 		encerrar_dia()
@@ -289,7 +297,10 @@ func _receber(hospede: Dictionary) -> void:
 func _incomodos(p: Pet) -> float:
 	var perda := 0.0
 	for s in sujeiras:
-		if s.position.distance_to(p.position) < Regras.RAIO_SUJEIRA:
+		# No banheiro, a sujeira só incomoda o dono do espaço.
+		var incomoda: bool = p.lugar == Pet.Lugar.ESPACO and p.espaco == s.get_meta("banheiro") if s.has_meta("banheiro") \
+				else s.position.distance_to(p.position) < Regras.RAIO_SUJEIRA
+		if incomoda:
 			perda += Regras.PERDA_SUJEIRA
 	if vizinho_incomoda(p):
 		perda += Regras.PERDA_VIZINHO
@@ -307,6 +318,30 @@ func vizinho_incomoda(p: Pet) -> bool:
 	return false
 
 
+## A sujeira que está no banheiro do espaço, ou null se ele está limpo.
+func sujeira_no_banheiro(i: int) -> Node3D:
+	for s in sujeiras:
+		if s.get_meta("banheiro", -1) == i:
+			return s
+	return null
+
+
+func _usar_banheiro(p: Pet) -> void:
+	var s := Node3D.new()
+	s.set_meta("banheiro", p.espaco)
+	s.set_meta("especie", p.hospede.especie)
+	s.position = Mapa.ponto_do_espaco(p.espaco, Mapa.BANHEIRO)
+	if p.hospede.especie == "gato":
+		for g: Vector2 in [Vector2(-0.12, -0.15), Vector2(0.12, 0.05), Vector2(-0.05, 0.25)]:
+			Formas.esfera(s, 0.11, Vector3(g.x, 0.15, g.y), Color("6b4226"), Vector3(1, 0.7, 1))
+	else:
+		Formas.cilindro(s, 0.24, 0.24, 0.02, Vector3(0, 0.07, -0.12), Color("e8d44d"))
+		Formas.cilindro(s, 0.13, 0.13, 0.02, Vector3(0.1, 0.07, 0.18), Color("e8d44d"))
+	sujeiras.append(s)
+	add_child(s)
+
+
+## Fora do espaço, ou com o banheiro ainda sujo, vai no chão mesmo.
 func _sujar(p: Pet) -> void:
 	var s := Node3D.new()
 	var lado := Vector3(randf_range(-0.6, 0.6), 0, randf_range(0.6, 1.0))
@@ -398,6 +433,7 @@ func guiar(quem: Pessoa, p: Pet) -> bool:
 	if quem.guiando != null or p.guia != null:
 		return false
 	_apaziguar(p)
+	p.interromper()
 	p.brincando = 0.0
 	p.lugar = Pet.Lugar.GUIADO
 	p.guia = quem
@@ -503,7 +539,7 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 		"comida":
 			partida.estoque[_racao_de(alvo)] -= 1
 			som.tocar("comer")
-			alvo.gesto("eat", 2.5)
+			alvo.comer()
 			alvo.comeu_especial = alvo.comeu_especial or alvo.hospede.especial == "dieta"
 			registrar("refeicoes")
 		"banho":

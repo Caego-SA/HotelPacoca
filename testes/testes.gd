@@ -17,6 +17,7 @@ func _rodar() -> void:
 	await _testar_consequencias()
 	await _testar_funcionarios()
 	await _testar_caminhos()
+	await _testar_espacos()
 	_testar_eventos_e_amizade()
 	await _testar_novidades_do_dia()
 	await _testar_tres_dias()
@@ -222,6 +223,69 @@ func _testar_caminhos() -> void:
 	h.avancar(40)
 	_confere(h.sujeiras.is_empty(), "limpeza chega ao canto da área comum")
 	_confere(h.pets[0].lugar == Pet.Lugar.ESPACO, "monitor traz o pet do fundo da área comum")
+	h.free()
+	await process_frame
+
+
+## Cama, comida e banheiro ficam em cantos diferentes, e só se passa pela grade no portão.
+func _testar_espacos() -> void:
+	var h := _hotel()
+	_abrir(h, [_hospede("cao"), _hospede("gato")])
+	h.jogador.position = Vector3(0, 0, 0)
+	h.partida.estoque.racao = 9
+	var furou := false
+	var usou := {}
+	for p in h.pets:
+		p.position = Vector3(3, 0, -2)
+		p.hospede.pedidos.clear()
+	for passo in 300:
+		var antes := h.pets.map(func(p: Pet) -> Vector3: return p.position)
+		h.avancar(1.0 / 30.0)
+		for i in 2:
+			var p := h.pets[i]
+			if (antes[i].z > Mapa.GRADE) != (p.position.z > Mapa.GRADE):
+				furou = furou or absf(p.position.x - Mapa.centro_espaco(i).x) > Mapa.VAO_PORTAO / 2.0
+	_confere(not furou and h.pets.all(func(p: Pet) -> bool: return p._chegou()), "os pets chegam à cama passando pelo portão")
+
+	for p in h.pets:
+		p._sujeiras = [0.0]
+		p.comer()
+	for passo in 600:
+		h.avancar(1.0 / 30.0)
+		for p in h.pets:
+			if p._chegou():
+				usou[p._canto()] = p.position
+	_confere(usou.size() == 3 and usou.cama.distance_to(usou.comer) > 0.8 and usou.comer.distance_to(usou.banheiro) > 0.8, "o pet dorme, come e vai ao banheiro em cantos diferentes")
+	_confere(h.sujeiras.size() == 2 and h.sujeira_no_banheiro(0) != null and h.sujeira_no_banheiro(1) != null, "no espaço, a sujeira fica no banheiro")
+	_confere(h.mapa._banheiros[0].cao.visible and not h.mapa._banheiros[0].gato.visible, "cão tem tapete higiênico")
+	_confere(h.mapa._banheiros[1].gato.visible and not h.mapa._banheiros[1].cao.visible, "gato tem caixinha de areia")
+	_confere(not h.mapa._banheiros[2].gato.visible and not h.mapa._banheiros[2].cao.visible, "espaço vazio não tem banheiro")
+
+	h.pets[0]._sujeiras = [0.0]
+	h.avancar(0.1)
+	_confere(h.sujeiras.size() == 3 and not h.sujeiras[2].has_meta("banheiro"), "com o banheiro sujo, vai no chão")
+	h.jogador.position = Vector3(Mapa.centro_espaco(1).x, 0, -3.3)
+	h.partida.estoque.racao = 0
+	_confere(h.jogador.opcao_cuidar().get("texto") == "Limpar a caixinha de areia", "da entrada do espaço alcança o banheiro")
+	h.jogador.apertar_cuidar()
+	h.avancar(Regras.DURACAO.limpar + 0.1)
+	_confere(h.sujeira_no_banheiro(1) == null, "o banheiro fica limpo")
+
+	h.pets[1]._sujeiras = [0.0]
+	h.avancar(0.2)
+	h.guiar(h.jogador, h.pets[1])
+	h.avancar(1.0)
+	_confere(h.pets[1].afazeres.is_empty() and h.pets[1]._sujeiras.size() == 1, "tirado do espaço, o pet segura a vontade")
+	h.free()
+
+	# Andar contra a grade não a atravessa; pelo portão, passa.
+	h = _hotel()
+	_abrir(h, [])
+	for x: float in [Mapa.centro_espaco(1).x - 1.0, Mapa.centro_espaco(1).x]:
+		h.jogador.position = Vector3(x, 0, -3)
+		h.jogador.comando = Vector2(0, -1)
+		h.avancar(1.0)
+		_confere((h.jogador.position.z < Mapa.GRADE) == is_equal_approx(x, Mapa.centro_espaco(1).x), "só o portão deixa passar")
 	h.free()
 	await process_frame
 
