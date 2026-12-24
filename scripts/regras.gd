@@ -36,6 +36,12 @@ const PERDA_CONFLITO := 20.0
 const PERDA_ESPECIAL := 30.0
 const RAIO_SUJEIRA := 3.2
 
+## Segundos que o pet passa no pote e no banheiro do seu espaço.
+const TEMPO_COMER := 2.5
+const TEMPO_BANHEIRO := 2.0
+## Quanto ele segura a vontade se for tirado do espaço a caminho do banheiro.
+const TEMPO_SEGURAR := 6.0
+
 const AVISO_CONFLITO := 6.0
 const AVISO_CONFLITO_MUSICA := 10.0
 const PAUSA_CONFLITO := 12.0

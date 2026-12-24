@@ -36,10 +36,12 @@ func pet_perto() -> Pet:
 	return melhor
 
 
-## Da entrada de um espaço já se alcança o pet que está nele.
+## Da entrada de um espaço já se alcançam o pet que está nele e o banheiro.
 func _ate(n: Node3D) -> float:
 	if n is Pet and n.lugar == Pet.Lugar.ESPACO and Mapa.espaco_em(position) == n.espaco:
 		return 1.0
+	if n.has_meta("banheiro") and Mapa.espaco_em(position) == n.get_meta("banheiro"):
+		return 1.2
 	return Vector2(position.x - n.position.x, position.z - n.position.z).length()
 
 
@@ -83,6 +85,9 @@ func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 		return {"texto": impedido, "impedido": true}
 	var texto := "Limpar"
 	match tipo:
+		"limpar":
+			if alvo.has_meta("banheiro"):
+				texto = "Limpar a caixinha de areia" if alvo.get_meta("especie") == "gato" else "Trocar o tapete higiênico"
 		"comida": texto = "Dar comida para " + alvo.hospede.nome
 		"remedio": texto = "Dar remédio para " + alvo.hospede.nome
 		"banho": texto = "Dar banho em " + alvo.hospede.nome

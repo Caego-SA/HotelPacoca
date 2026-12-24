@@ -6,6 +6,17 @@ const LIMITE := Rect2(-12, -7, 24, 14)
 const LARGURA_ESPACO := 3.0
 const FRENTE_ESPACOS := -4.0
 const CORREDOR := -3.0
+## A grade da frente de cada espaço, com um portão no meio.
+const GRADE := -4.1
+const ALTURA_GRADE := 0.65
+const VAO_PORTAO := 1.3
+## Dentro de cada espaço, a partir do centro: a cama ao fundo, a comida e o banheiro nos cantos da frente.
+const CAMA := Vector3(0, 0, -0.35)
+const POTES := Vector3(1.0, 0, 0.95)
+const BANHEIRO := Vector3(-1.0, 0, 0.92)
+## Onde o pet para: ao lado dos potes, virado para eles, e em cima do banheiro.
+const PARADA := {"cama": Vector3(0, 0.1, -0.4), "comer": Vector3(0.5, 0, 0.45), "banheiro": Vector3(-0.85, 0.06, 0.9)}
+const OLHAR := {"cama": Vector3(-0.2, 0, 1), "comer": Vector3(0.75, 0, 0.6), "banheiro": Vector3(1, 0, 0.25)}
 const AREA := Rect2(4.0, 1.0, 7.5, 5.5)
 const BANHEIRA := Vector3(-1, 0, 5.2)
 const PONTO_BANHO := Vector3(-1, 0, 3.8)
@@ -33,6 +44,13 @@ const CORES_ESPACOS := ["f2b8a8", "a9cfe0", "b8d9b4", "f3dc9c"]
 var _bloqueios: Array[Node3D] = []
 var _divisorias: Array[Node3D] = []
 var _comedouros: Array[Node3D] = []
+var _grades: Array[Node3D] = []
+## As duas folhas do portão de cada espaço, e quanto ele está aberto, de 0 a 1.
+var _portoes: Array[Array] = []
+var _abertura: Array[float] = []
+var _racoes: Array[Node3D] = []
+## Em cada espaço, o banheiro de cada espécie: aparece o do hóspede.
+var _banheiros: Array[Dictionary] = []
 ## Cenário de cada item comprado.
 var _itens := {}
 ## Enfeites que o álbum libera, e as bandeiras dos dias de festa.
@@ -63,21 +81,34 @@ static func vaga_recepcao(i: int) -> Vector3:
 	return Vector3(-11.0 + 1.5 * (i % 4), 0, 1.6 + 1.6 * floorf(i / 4.0))
 
 
-## Próximo ponto a mirar para ir de um lugar a outro sem atravessar os espaços.
+static func ponto_do_espaco(i: int, onde: Vector3) -> Vector3:
+	return centro_espaco(i) + onde
+
+
+## Entrar e sair de um espaço, só pelo portão. Devolve o próximo ponto a mirar.
+static func pelo_portao(de: Vector3, para: Vector3) -> Vector3:
+	var saindo := de.z < GRADE + 0.2
+	var entrando := para.z < GRADE
+	if saindo and not (entrando and espaco_em(de) == espaco_em(para)):
+		var x := centro_espaco(espaco_em(de)).x
+		return Vector3(x, 0, CORREDOR if absf(de.x - x) < 0.25 else minf(de.z, GRADE - 0.65))
+	if entrando and de.z > GRADE - 0.4:
+		var x := centro_espaco(espaco_em(para)).x
+		return Vector3(x, 0, GRADE - 0.5 if absf(de.x - x) < 0.25 else CORREDOR)
+	return para
+
+
+## Próximo ponto a mirar para ir de um lugar a outro sem atravessar paredes nem grades.
 static func desvio(de: Vector3, para: Vector3) -> Vector3:
+	var mira := pelo_portao(de, para)
+	if de.z < GRADE + 0.2 and mira != para:
+		return mira
 	# Para entrar ou sair do fundo da área comum, dá a volta na meia-parede.
 	if (de.x < PAREDE_AREA) != (para.x < PAREDE_AREA) and maxf(de.z, para.z) > PASSAGEM + 0.5:
 		if de.z > PASSAGEM + 0.2:
 			return Vector3(de.x, 0, PASSAGEM)
 		return Vector3(para.x, 0, PASSAGEM)
-	var dentro := de.z < FRENTE_ESPACOS + 0.3
-	var destino_dentro := para.z < FRENTE_ESPACOS + 0.3
-	var outra_coluna := absf(de.x - para.x) > 0.5
-	if dentro and outra_coluna and not (destino_dentro and espaco_em(de) == espaco_em(para)):
-		return Vector3(de.x, 0, CORREDOR)
-	if destino_dentro and outra_coluna and not dentro:
-		return Vector3(para.x, 0, CORREDOR)
-	return para
+	return mira
 
 
 ## Empurra um círculo para fora das paredes e móveis.
@@ -108,6 +139,11 @@ func _obstaculos() -> Array[Rect2]:
 		lista.append(Rect2(MESA.x - 0.75, MESA.z - 0.4, 1.5, 0.8))
 	for i in range(1, _espacos + 1):
 		lista.append(Rect2(LIMITE.position.x + i * LARGURA_ESPACO - 0.08, -7, 0.16, 2.9))
+	var lado := (LARGURA_ESPACO - VAO_PORTAO) / 2.0
+	for i in _espacos:
+		var x := LIMITE.position.x + i * LARGURA_ESPACO
+		lista.append(Rect2(x, GRADE - 0.05, lado, 0.1))
+		lista.append(Rect2(x + LARGURA_ESPACO - lado, GRADE - 0.05, lado, 0.1))
 	if _espacos < Regras.ESPACOS_MAXIMO:
 		var x := LIMITE.position.x + _espacos * LARGURA_ESPACO
 		lista.append(Rect2(x, -7, LIMITE.end.x - x, 3.0))
@@ -120,6 +156,7 @@ func atualizar(partida: Partida) -> void:
 	for i in Regras.ESPACOS_MAXIMO:
 		_bloqueios[i].visible = i >= partida.espacos
 		_comedouros[i].visible = i in partida.comedouros
+		_grades[i].visible = i < partida.espacos
 		if i < _divisorias.size():
 			_divisorias[i].visible = i in partida.divisorias
 	for id in _itens:
@@ -128,6 +165,27 @@ func atualizar(partida: Partida) -> void:
 	for id in _enfeites:
 		_enfeites[id].visible = id in ganhos
 	_festa.visible = partida.evento() == "festa"
+
+
+## O que muda nos espaços ao longo do dia: portões, ração nos potes e o banheiro de cada hóspede.
+func arrumar_espacos(pets: Array[Pet], pessoas: Array[Pessoa], dt: float) -> void:
+	var andando: Array[Node3D] = []
+	andando.append_array(pets)
+	andando.append_array(pessoas)
+	for i in _espacos:
+		var x := centro_espaco(i).x
+		var alguem := andando.any(func(n: Node3D) -> bool:
+			return absf(n.position.x - x) < 0.6 and n.position.z > GRADE - 0.9 and n.position.z < GRADE + 0.7)
+		_abertura[i] = move_toward(_abertura[i], 1.0 if alguem else 0.0, dt * 5.0)
+		_portoes[i][0].rotation.y = _abertura[i] * PI / 2.0
+		_portoes[i][1].rotation.y = -_abertura[i] * PI / 2.0
+		var dono: Pet = null
+		for p in pets:
+			if p.espaco == i:
+				dono = p
+		_racoes[i].visible = dono != null and dono.tem_racao()
+		for especie: String in _banheiros[i]:
+			_banheiros[i][especie].visible = dono != null and dono.hospede.especie == especie
 
 
 ## A luz acompanha o relógio: manhã dourada, meio-dia claro e fim de tarde laranja.
@@ -157,12 +215,16 @@ func _ready() -> void:
 		var cor := Color(CORES_ESPACOS[i % CORES_ESPACOS.size()])
 		Formas.caixa(self, Vector3(2.8, 0.03, 2.8), Vector3(c.x, 0.01, -5.5), cor.lightened(0.45))
 		_montar_quarto(c.x, cor)
-		Formas.modelo(self, "moveis/rugRound", Vector3(c.x + 0.4, 0.03, -5.8), 1.7)
-		Formas.cilindro(self, 0.22, 0.28, 0.14, Vector3(c.x - 1.0, 0.08, -4.8), Color("6c8fb3"))
+		Formas.modelo(self, "moveis/rugRound", c + CAMA + Vector3(0, 0.03, 0), 1.7)
+		# A cama simples, que as caminhas macias cobrem quando compradas.
+		Formas.cilindro(self, 0.78, 0.7, 0.12, c + CAMA + Vector3(0, 0.08, 0), Color("9c7a5b"))
+		Formas.cilindro(self, 0.56, 0.56, 0.03, c + CAMA + Vector3(0, 0.14, 0), Color("f6ead6"))
 		if i > 0:
-			Formas.caixa(self, Vector3(0.14, 0.7, 2.8), Vector3(c.x - 1.5, 0.35, -5.6), PAREDE)
-			Formas.caixa(self, Vector3(0.2, 0.08, 2.86), Vector3(c.x - 1.5, 0.73, -5.6), RODAPE)
-			Formas.caixa(self, Vector3(0.24, 0.95, 0.24), Vector3(c.x - 1.5, 0.47, -4.2), RODAPE)
+			_grade(self, Vector3(c.x - 1.5, 0, -6.9), Vector3(c.x - 1.5, 0, GRADE))
+			Formas.caixa(self, Vector3(0.2, 0.8, 0.2), Vector3(c.x - 1.5, 0.4, GRADE), RODAPE)
+		_montar_frente(c.x)
+		_montar_potes(_grades[i], c + POTES)
+		_montar_banheiros(c + BANHEIRO)
 		var numero := Label3D.new()
 		numero.text = str(i + 1)
 		numero.font_size = 80
@@ -173,10 +235,10 @@ func _ready() -> void:
 		add_child(numero)
 
 		var comedouro := Node3D.new()
-		comedouro.position = Vector3(c.x - 1.0, 0, -5.4)
+		comedouro.position = Vector3(c.x + 1.17, 0, -5.4)
 		add_child(comedouro)
-		Formas.caixa(comedouro, Vector3(0.5, 0.9, 0.5), Vector3(0, 0.45, 0), Color("4f7ea8"))
-		Formas.cilindro(comedouro, 0.2, 0.26, 0.3, Vector3(0, 1.05, 0), Color("f2c14e"))
+		Formas.caixa(comedouro, Vector3(0.42, 0.8, 0.42), Vector3(0, 0.4, 0), Color("4f7ea8"))
+		Formas.cilindro(comedouro, 0.16, 0.22, 0.3, Vector3(0, 0.95, 0), Color("f2c14e"))
 		_comedouros.append(comedouro)
 
 		var bloqueio := Node3D.new()
@@ -239,6 +301,11 @@ func _ready() -> void:
 	variaveis.append_array(_bloqueios)
 	variaveis.append_array(_divisorias)
 	variaveis.append_array(_comedouros)
+	variaveis.append_array(_grades)
+	variaveis.append_array(_racoes)
+	for i in Regras.ESPACOS_MAXIMO:
+		variaveis.append_array(_portoes[i])
+		variaveis.append_array(_banheiros[i].values())
 	for id: String in _itens:
 		variaveis.append(_itens[id])
 	for id: String in _enfeites:
@@ -247,7 +314,7 @@ func _ready() -> void:
 	Formas.fundir(self, variaveis)
 	for n in variaveis:
 		if n != _itens["estatua"]:
-			Formas.fundir(n)
+			Formas.fundir(n, variaveis)
 
 	var sol := DirectionalLight3D.new()
 	_sol = sol
@@ -318,6 +385,75 @@ func _montar_quarto(x: float, cor: Color) -> void:
 	for lado in [-1, 1]:
 		Formas.caixa(self, Vector3(0.2, 1.0, 0.1), Vector3(x - 0.55 + lado * 0.68, 1.75, -6.93), cor.darkened(0.15))
 	Formas.caixa(self, Vector3(0.7, 0.62, 0.08), Vector3(x + 0.75, 1.55, -6.95), CREME)
+
+
+## Grade baixa entre dois pontos do chão.
+func _grade(pai: Node3D, de: Vector3, ate: Vector3) -> void:
+	var vai := ate - de
+	var meio := (de + ate) / 2.0
+	var deitada := vai.abs() + Vector3(0.07, 0.07, 0.07)
+	for y in [0.1, ALTURA_GRADE]:
+		Formas.caixa(pai, deitada, meio + Vector3(0, y, 0), RODAPE)
+	var quantas := roundi(vai.length() / 0.2)
+	for i in range(1, quantas):
+		Formas.caixa(pai, Vector3(0.04, ALTURA_GRADE - 0.1, 0.04), de + vai * i / quantas + Vector3(0, ALTURA_GRADE / 2.0 + 0.05, 0), CREME)
+
+
+## A grade da frente, com um portão de duas folhas que abre para dentro.
+func _montar_frente(x: float) -> void:
+	var frente := Node3D.new()
+	add_child(frente)
+	_grades.append(frente)
+	var folhas: Array[Node3D] = []
+	for lado: float in [-1.0, 1.0]:
+		var batente := x + lado * VAO_PORTAO / 2.0
+		_grade(frente, Vector3(minf(batente, x + lado * 1.5), 0, GRADE), Vector3(maxf(batente, x + lado * 1.5), 0, GRADE))
+		Formas.caixa(frente, Vector3(0.12, 0.8, 0.12), Vector3(batente, 0.4, GRADE), RODAPE)
+		var folha := Node3D.new()
+		folha.position = Vector3(batente, 0, GRADE)
+		frente.add_child(folha)
+		var ponta := -lado * (VAO_PORTAO / 2.0 - 0.05)
+		_grade(folha, Vector3(minf(0.0, ponta), 0, 0), Vector3(maxf(0.0, ponta), 0, 0))
+		folhas.append(folha)
+	_portoes.append(folhas)
+	_abertura.append(0.0)
+
+
+## Um tapetinho com o pote de ração e o de água, longe da cama.
+func _montar_potes(pai: Node3D, p: Vector3) -> void:
+	Formas.caixa(pai, Vector3(0.62, 0.03, 0.95), p + Vector3(0.05, 0.03, -0.02), Color("e58a2b").lightened(0.35))
+	for pote: Array in [[-0.22, "d9603b"], [0.24, "3f8fd2"]]:
+		Formas.cilindro(pai, 0.23, 0.19, 0.13, p + Vector3(0.05, 0.1, pote[0]), Color(pote[1]))
+	Formas.cilindro(pai, 0.15, 0.15, 0.02, p + Vector3(0.05, 0.165, -0.22), Color("8f3a22"))
+	Formas.cilindro(pai, 0.15, 0.15, 0.02, p + Vector3(0.05, 0.165, 0.24), Color("a8dcec"))
+	var racao := Node3D.new()
+	racao.position = p + Vector3(0.05, 0.17, -0.22)
+	racao.visible = false
+	add_child(racao)
+	Formas.esfera(racao, 0.15, Vector3.ZERO, Color("a8683a"), Vector3(1, 0.6, 1))
+	_racoes.append(racao)
+
+
+## Caixinha de areia para gatos e tapete higiênico para cães, no mesmo canto.
+func _montar_banheiros(p: Vector3) -> void:
+	var caixinha := Node3D.new()
+	var tapete := Node3D.new()
+	for n: Node3D in [caixinha, tapete]:
+		n.position = p
+		n.visible = false
+		add_child(n)
+	var azul := Color("5b8fb0")
+	Formas.caixa(caixinha, Vector3(0.74, 0.1, 0.96), Vector3(0, 0.07, 0), Color("e6d3a3"))
+	for lado in [-1, 1]:
+		Formas.caixa(caixinha, Vector3(0.06, 0.2, 1.0), Vector3(lado * 0.37, 0.12, 0), azul)
+		Formas.caixa(caixinha, Vector3(0.8, 0.2, 0.06), Vector3(0, 0.12, lado * 0.48), azul)
+	for g: Vector2 in [Vector2(-0.2, -0.25), Vector2(0.15, -0.1), Vector2(-0.1, 0.2), Vector2(0.2, 0.3)]:
+		Formas.esfera(caixinha, 0.09, Vector3(g.x, 0.12, g.y), Color("d3bb84"), Vector3(1, 0.4, 1))
+	Formas.caixa(tapete, Vector3(0.76, 0.03, 1.0), Vector3(0, 0.035, 0), Color("6fa8dc"))
+	Formas.caixa(tapete, Vector3(0.62, 0.03, 0.86), Vector3(0, 0.045, 0), Color("ffffff"))
+	for x in [-0.15, 0.15]:
+		Formas.caixa(tapete, Vector3(0.015, 0.03, 0.86), Vector3(x, 0.048, 0), Color("cfe2f3"))
+	_banheiros.append({"gato": caixinha, "cao": tapete})
 
 
 ## A entrada: dois pilares e a placa do hotel.
@@ -481,8 +617,8 @@ func _item(id: String) -> Node3D:
 func _montar_itens() -> void:
 	var caminhas := _item("caminhas")
 	for i in Regras.ESPACOS_MAXIMO:
-		Formas.cilindro(caminhas, 0.95, 0.85, 0.16, Vector3(centro_espaco(i).x + 0.4, 0.09, -5.9), Color("b06fc4"))
-		Formas.cilindro(caminhas, 0.65, 0.65, 0.04, Vector3(centro_espaco(i).x + 0.4, 0.18, -5.9), Color("f3e3f7"))
+		Formas.cilindro(caminhas, 0.95, 0.85, 0.16, ponto_do_espaco(i, CAMA) + Vector3(0, 0.09, 0), Color("b06fc4"))
+		Formas.cilindro(caminhas, 0.65, 0.65, 0.04, ponto_do_espaco(i, CAMA) + Vector3(0, 0.18, 0), Color("f3e3f7"))
 
 	var tunel := _item("tunel")
 	for i in 5:

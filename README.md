@@ -49,7 +49,7 @@ Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no Git
 | `scripts/partida.gd` | O que o jogador possui, o nível, as compras e o salvamento |
 | `scripts/hotel.gd` | O andamento do dia e as regras dos cuidados |
 | `scripts/pet.gd`, `jogador.gd`, `funcionario.gd` | Os personagens |
-| `scripts/mapa.gd` | O cenário e os obstáculos |
+| `scripts/mapa.gd` | O cenário, os obstáculos e o lugar da cama, da comida e do banheiro em cada espaço |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |
 | `scripts/personagens.gd` | Os modelos, as pelagens, a coleira e as animações de pets e pessoas |
 | `arte/` | Os modelos, com suas licenças, e os shaders das pelagens e das faces planas |
