@@ -11,6 +11,7 @@ func _initialize() -> void:
 
 func _rodar() -> void:
 	_testar_regras()
+	_testar_personagens()
 	_testar_partida()
 	_testar_progresso()
 	await _testar_consequencias()
@@ -99,6 +100,26 @@ func _testar_regras() -> void:
 	_confere(Regras.se_estranham(cao, _hospede("gato")), "cão e gato se estranham")
 	_confere(Regras.se_estranham(cao, _hospede("cao", "territorial")), "territorial se estranha")
 	_confere(str(Regras.gerar_hospedes(5, 2, 8)) == str(Regras.gerar_hospedes(5, 2, 8)), "hóspedes não mudam ao recarregar")
+
+
+## O jogo chama as animações pelo nome, e o jogo salvo guarda o número da pelagem.
+func _testar_personagens() -> void:
+	var em_pet := ["idle", "walk", "run", "eat", "sleep", "positive", "scared", "shake"]
+	for especie in ["cao", "gato"]:
+		_confere(Personagens.PELAGENS[especie].size() == 5, "cinco pelagens de " + especie)
+		for pelo in 5:
+			var corpo := Node3D.new()
+			var animacoes := Personagens.pet(corpo, especie, pelo)
+			Personagens.enfeitar(corpo, especie, Color.RED, true)
+			Personagens.fechar_olhos(corpo, especie, pelo, true)
+			_confere(em_pet.all(animacoes.has_animation), "animações do pet %s %d" % [especie, pelo])
+			corpo.free()
+	var modelos: Array = Tutor.MODELOS + Funcionario.MODELOS.values()
+	for modelo in modelos:
+		var corpo := Node3D.new()
+		var animacoes := Personagens.pessoa(corpo, modelo)
+		_confere(["idle", "walk", "sprint", "interact-right", "emote-yes"].all(animacoes.has_animation), "animações de " + modelo)
+		corpo.free()
 
 
 func _testar_partida() -> void:

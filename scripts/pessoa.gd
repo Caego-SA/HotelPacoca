@@ -56,5 +56,5 @@ func continuar_cuidado(dt: float) -> void:
 
 
 func vestir(modelo: String) -> void:
-	_animacoes = Formas.personagem(self, "gente/character-" + modelo, 2.1)
+	_animacoes = Personagens.pessoa(self, modelo)
 	Formas.animar(_animacoes, "idle")

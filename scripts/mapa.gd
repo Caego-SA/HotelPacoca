@@ -13,9 +13,9 @@ const BALCAO := Rect2(-10.5, 5.6, 3.0, 0.8)
 ## Por onde os hóspedes entram, no vão do portal.
 const PORTA := Vector3(-6.3, 0, 6.4)
 const MARROM := Color("8a5a34")
-const PAREDE := Color("f7e7cb")
-const RODAPE := Color("c98f5a")
-const CREME := Color("fff6e6")
+const PAREDE := Color("f4efe6")
+const RODAPE := Color("7fa08a")
+const CREME := Color("ffffff")
 ## Meias-paredes entre ambientes. Todas ficam abaixo de PASSAGEM, para sobrar caminho livre.
 const PASSAGEM := 3.2
 const MEIAS_PAREDES: Array[Rect2] = [
@@ -25,7 +25,7 @@ const PAREDE_AREA := 3.7
 const MANHA := Color("ffe2b0")
 const MEIO_DIA := Color("fff1d6")
 const TARDE := Color("ffc598")
-const CORES_ESPACOS := ["f3c9b5", "bfdce6", "cfe3bf", "f6dfa6"]
+const CORES_ESPACOS := ["f2b8a8", "a9cfe0", "b8d9b4", "f3dc9c"]
 
 var _bloqueios: Array[Node3D] = []
 var _divisorias: Array[Node3D] = []
@@ -136,8 +136,9 @@ func iluminar(parte: float, evento: String) -> void:
 		sombra = sombra.lerp(Color("aebfd6"), 0.6)
 	elif evento == "sol":
 		forca *= 1.08
-	_sol.light_color = cor
-	_sol.light_energy = forca
+	# As cores pastel pedem uma luz um pouco mais neutra e mais forte.
+	_sol.light_color = cor.lerp(Color.WHITE, 0.3)
+	_sol.light_energy = forca * 1.05
 	_ambiente.ambient_light_color = sombra
 
 
@@ -350,11 +351,14 @@ func _jardineira(posicao: Vector3, giro: float) -> void:
 
 
 func _montar_jardim() -> void:
-	for p in [Vector3(-15.0, 0, -5), Vector3(-16, 0, 1), Vector3(-14.8, 0, 6), Vector3(15.0, 0, -5), Vector3(16, 0, 1.5),
-			Vector3(14.8, 0, 7), Vector3(3.2, 0, 10.8), Vector3(8, 0, 10.4)]:
-		Formas.cilindro(self, 0.22, 0.18, 0.9, p + Vector3(0, 0.35, 0), Color("8a5a34"))
-		Formas.cilindro(self, 0.85, 0.35, 1.0, p + Vector3(0, 1.2, 0), Color("4f9d69"))
-		Formas.cilindro(self, 0.6, 0.0, 1.0, p + Vector3(0, 2.0, 0), Color("5cb078"))
+	var folhas := [Color("7fb58a"), Color("a5c77f"), Color("e9b872")]
+	var arvores := [Vector3(-15.0, 0, -5), Vector3(-16, 0, 1), Vector3(-14.8, 0, 6), Vector3(15.0, 0, -5), Vector3(16, 0, 1.5),
+			Vector3(14.8, 0, 7), Vector3(3.2, 0, 10.8), Vector3(8, 0, 10.4)]
+	for i in arvores.size():
+		var p: Vector3 = arvores[i]
+		Formas.cilindro(self, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), Color("9a7358"))
+		for copa: Vector4 in [Vector4(0, 2.0, 0, 1.0), Vector4(0.6, 1.6, 0.3, 0.62), Vector4(-0.5, 1.7, 0.35, 0.62)]:
+			Formas.esfera(self, copa.w, p + Vector3(copa.x, copa.y, copa.z), folhas[i % 3])
 	# Arbustos, pedras e flores soltas, sempre nos mesmos lugares.
 	var sorteio := RandomNumberGenerator.new()
 	sorteio.seed = 11
@@ -504,7 +508,7 @@ func _montar_itens() -> void:
 	var cao := Node3D.new()
 	cao.position.y = 0.45
 	estatua.add_child(cao)
-	Formas.personagem(cao, "pets/animal-dog", 0.75)
+	Formas.animar(Personagens.pet(cao, "cao", 0), "idle")
 	for m: MeshInstance3D in cao.find_children("*", "MeshInstance3D", true, false):
 		m.material_override = Formas.material(ouro)
 

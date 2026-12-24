@@ -2,7 +2,7 @@
 
 Jogo 3D de navegador em que você cuida de um hotel para cães e gatos. Feito em Godot 4.8 com GDScript.
 
-Os modelos 3D são dos pacotes gratuitos Cube Pets, Mini Characters e Furniture Kit, da [Kenney](https://kenney.nl) (licença CC0). Sons, música, pisos e prédio foram feitos para o jogo.
+O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](https://quaternius.com) (CC0), pessoas da [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) e móveis da [Kenney](https://kenney.nl) (CC0). Pelagens, poses, sons, música, pisos e prédio foram feitos para o jogo.
 
 **Jogar:** https://caego-sa.github.io/HotelPacoca/
 
@@ -47,11 +47,12 @@ Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no Git
 | `scripts/pet.gd`, `jogador.gd`, `funcionario.gd` | Os personagens |
 | `scripts/mapa.gd` | O cenário e os obstáculos |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |
-| `arte/` | Os modelos da Kenney, com suas licenças, e as pelagens (`pelo_*.png`) |
+| `scripts/personagens.gd` | Os modelos, as pelagens, a coleira e as animações de pets e pessoas |
+| `arte/` | Os modelos, com suas licenças, e os shaders das pelagens e das faces planas |
 | `scripts/efeitos.gd`, `tutor.gd` | Partículas, chuva e os tutores que trazem os pets |
 | `scripts/icone.gd` | Ícones de moedas e suprimentos |
 | `scripts/som.gd` | Música, efeitos e a opção de silenciar |
-| `ferramentas/` | Programas que criam os sons, os pisos, as partículas e os retratos do álbum |
+| `ferramentas/` | Programas que criam os sons, os pisos, as partículas, os retratos do álbum e os personagens (este precisa do Blender) |
 | `testes/` | Verificações das regras, um robô que joga sozinho e o teste no navegador |
 
 O navegador só aceita o modo gráfico Compatibility e GDScript (o Godot 4 não exporta C# para a web).

@@ -2,7 +2,7 @@ class_name Tutor
 extends Node3D
 ## Quem traz o pet: entra com ele, espera um instante na recepção e vai embora. Só enfeita.
 
-const MODELOS := ["male-b", "female-a", "male-c", "female-d", "male-e", "female-f"]
+const MODELOS := ["male_adult_04", "female_adult_02", "male_adult_01", "female_adult_05", "business_male_01", "female_adult_08"]
 const FORA := Vector3(-6.3, 0, 13)
 const DENTRO := Vector3(-6.3, 0, 4.6)
 const VELOCIDADE := 3.0
@@ -14,7 +14,7 @@ var _animacoes: AnimationPlayer
 
 static func criar(modelo: int) -> Tutor:
 	var t := Tutor.new()
-	t._animacoes = Formas.personagem(t, "gente/character-" + MODELOS[modelo % MODELOS.size()], 2.1)
+	t._animacoes = Personagens.pessoa(t, MODELOS[modelo % MODELOS.size()])
 	t.position = Mapa.PORTA + Vector3(0, 0, 1.4)
 	return t
 

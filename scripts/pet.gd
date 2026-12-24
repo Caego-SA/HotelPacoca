@@ -4,8 +4,6 @@ extends Node3D
 
 enum Lugar { RECEPCAO, ESPACO, GUIADO, AREA }
 
-const ARQUIVO := {"cao": "pets/animal-dog", "gato": "pets/animal-cat"}
-const ESCALA := 0.62
 const COLEIRAS := {"calmo": "3f8fd2", "brincalhao": "f2c14e", "territorial": "d6392f"}
 
 var hospede: Dictionary
@@ -173,6 +171,7 @@ func gesto(nome: String, duracao: float) -> void:
 
 
 func _escolher_animacao(andando: bool) -> void:
+	var antes := _animacoes.current_animation
 	if rival != null:
 		Formas.animar(_animacoes, "scared")
 	elif tomando_banho:
@@ -185,6 +184,8 @@ func _escolher_animacao(andando: bool) -> void:
 		Formas.animar(_animacoes, "sleep")
 	else:
 		Formas.animar(_animacoes, "idle")
+	if (antes == "sleep") != (_animacoes.current_animation == "sleep"):
+		Personagens.fechar_olhos(_corpo, hospede.especie, hospede.pelo, antes != "sleep")
 
 
 func _virar(direcao: Vector3) -> void:
@@ -194,18 +195,5 @@ func _virar(direcao: Vector3) -> void:
 func _ready() -> void:
 	_corpo = Node3D.new()
 	add_child(_corpo)
-	var pelo := "pets/pelo_%s_%d" % [hospede.especie, hospede.pelo]
-	_animacoes = Formas.personagem(_corpo, ARQUIVO[hospede.especie], ESCALA, pelo)
-	# A coleira fica presa ao tronco, para acompanhar as animações.
-	var tronco: Node3D = _corpo.find_child("body", true, false)
-	# Oito lados: acompanha o corpo quadrado sem sobrar nos cantos.
-	var coleira := Formas.cilindro(tronco, 0.69, 0.69, 0.11, Vector3(0, 0.27, 0), Color(COLEIRAS[hospede.temperamento]))
-	coleira.mesh.radial_segments = 8
-	coleira.rotation_degrees.y = 22.5
-	Formas.esfera(tronco, 0.09, Vector3(0, 0.22, 0.67), Color("ffc928"))
-	if hospede.vip:
-		var ouro := Color("ffc928")
-		Formas.cilindro(tronco, 0.24, 0.3, 0.2, Vector3(0, 1.36, 0), ouro)
-		for i in 5:
-			var volta := Vector3(0.26, 1.52, 0).rotated(Vector3.UP, TAU * i / 5.0)
-			Formas.cilindro(tronco, 0.07, 0.0, 0.18, volta, ouro)
+	_animacoes = Personagens.pet(_corpo, hospede.especie, hospede.pelo)
+	Personagens.enfeitar(_corpo, hospede.especie, Color(COLEIRAS[hospede.temperamento]), hospede.vip)

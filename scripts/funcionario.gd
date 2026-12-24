@@ -2,7 +2,7 @@ class_name Funcionario
 extends Pessoa
 ## Segue uma lista de passos para a sua função e, sem trabalho, volta ao posto.
 
-const MODELOS := {"tratador": "male-a", "banhista": "female-e", "monitor": "female-b", "limpeza": "worker"}
+const MODELOS := {"tratador": "medical_female_01", "banhista": "gardener_male_01", "monitor": "female_adult_03", "limpeza": "construction_male_02"}
 const POSTOS := {
 	"tratador": Vector3(-4, 0, -1.5), "banhista": Vector3(-3, 0, 3.6),
 	"monitor": Vector3(3.2, 0, 2.5), "limpeza": Vector3(1.0, 0, -1.0),
