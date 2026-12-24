@@ -3,6 +3,10 @@ extends Node
 
 var hotel: Hotel
 var descuidado := false
+## Segundos parado antes de cada decisão, como uma pessoa.
+var hesitacao := 0.0
+var _pensando := 0.0
+var dias := 3
 var _plano: Array[Dictionary] = []
 var _parado := 0.0
 var _ultimo := Vector3.ZERO
@@ -33,7 +37,7 @@ func _process(_delta: float) -> void:
 					hotel.avancar(Hotel.PASSO_MAXIMO)
 		Hotel.Fase.RESUMO:
 			print("ROBO dia %d fim: recebido=%d caixa=%d salvo=%s" % [hotel.resumo.dia, hotel.resumo.recebido, hotel.partida.moedas, hotel.resumo.salvo])
-			if hotel.resumo.dia >= 3:
+			if hotel.resumo.dia >= dias:
 				print("ROBO terminou")
 				set_process(false)
 			else:
@@ -45,13 +49,16 @@ func comprar() -> void:
 	var n := j.necessidade()
 	for tipo in n:
 		j.comprar_suprimento(tipo, maxi(0, n[tipo] - j.estoque[tipo]))
-	if j.dia == 2:
+	j.comprar_suprimento("petisco", maxi(0, j.quantos_hospedes() - j.estoque.petisco))
+	if j.espacos >= 6:
+		j.contratar("tratador")
 		j.contratar("limpeza")
-		j.comprar_banheira()
-	elif j.dia >= 3:
-		j.contratar("monitor")
-		if j.moedas > 400:
-			j.comprar_espaco()
+	# Guarda uma reserva para os suprimentos do dia seguinte.
+	for id in Regras.ITENS:
+		if j.moedas > Regras.ITENS[id].preco + 80:
+			j.comprar_item(id)
+	if j.moedas > Regras.PRECO_ESPACO + 80:
+		j.comprar_espaco()
 
 
 func decidir(dt: float) -> void:
@@ -62,7 +69,13 @@ func decidir(dt: float) -> void:
 	if hotel.pode_encerrar():
 		hotel.encerrar_dia()
 		return
+	if eu.opcao_petisco() != null:
+		eu.apertar_petisco()
 	if _plano.is_empty():
+		_pensando += dt
+		if _pensando < hesitacao:
+			return
+		_pensando = 0.0
 		_planejar()
 	if _plano.is_empty():
 		return

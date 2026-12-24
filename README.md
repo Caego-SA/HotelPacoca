@@ -13,6 +13,7 @@ Esta é a versão de protótipo: as regras já funcionam e a arte ainda são for
 | WASD ou setas | Andar |
 | E ou espaço | Cuidar: comida, banho, remédio, limpeza, separar |
 | Q | Pegar o pet pela guia, ou deixá-lo no lugar |
+| R | Dar um petisco, depois de liberado |
 | F | Encerrar o dia, quando tudo estiver pronto |
 | Esc ou P | Pausar |
 
@@ -30,7 +31,8 @@ Cada envio para `main` roda os testes e publica o jogo no GitHub Pages.
 | Arquivo | O que tem |
 | --- | --- |
 | `scripts/regras.gd` | Preços, tempos e fórmulas. Comece por aqui para ajustar o equilíbrio |
-| `scripts/partida.gd` | O que o jogador possui, as compras e o salvamento |
+| `scripts/objetivos.gd` | Os objetivos que se renovam e suas metas |
+| `scripts/partida.gd` | O que o jogador possui, o nível, as compras e o salvamento |
 | `scripts/hotel.gd` | O andamento do dia e as regras dos cuidados |
 | `scripts/pet.gd`, `jogador.gd`, `funcionario.gd` | Os personagens |
 | `scripts/mapa.gd` | O cenário e os obstáculos |

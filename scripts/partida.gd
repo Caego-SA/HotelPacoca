@@ -7,33 +7,83 @@ const ARQUIVO := "user://partida.json"
 var semente := 0
 var dia := 1
 var moedas := Regras.MOEDAS_INICIAIS
-var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0}
+var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0}
 var espacos := Regras.ESPACOS_INICIAIS
 ## Índice do espaço à esquerda de cada divisória.
 var divisorias: Array[int] = []
 var comedouros: Array[int] = []
-var banheira_melhor := false
+var itens: Array[String] = []
 var funcionarios: Array[String] = []
+var nivel := 1
+var reputacao := 0
+var objetivos: Array[Dictionary] = []
 
 
 static func nova() -> Partida:
 	var p := Partida.new()
 	p.semente = randi()
+	p.completar_objetivos()
 	return p
 
 
+func quantos_hospedes() -> int:
+	return mini(espacos, Regras.HOSPEDES_NO_PRIMEIRO_DIA + dia - 1)
+
+
 func hospedes() -> Array[Dictionary]:
-	return Regras.gerar_hospedes(semente, dia, espacos)
+	return Regras.gerar_hospedes(semente, dia, quantos_hospedes(), liberado("vip"))
+
+
+func liberado(o_que: String) -> bool:
+	return nivel >= Regras.nivel_de(o_que)
+
+
+# --- Progresso ---
+
+func completar_objetivos() -> void:
+	while objetivos.size() < Objetivos.ATIVOS:
+		objetivos.append(Objetivos.sortear(self, objetivos.map(func(o: Dictionary) -> String: return o.tipo)))
+
+
+## Conta um feito nos objetivos ativos. Devolve os cumpridos, já premiados e trocados por novos.
+func registrar(tipo: String, quantidade := 1) -> Array[Dictionary]:
+	var cumpridos: Array[Dictionary] = []
+	for o in objetivos:
+		if o.tipo != tipo:
+			continue
+		# "Receba em um só dia" não soma dias diferentes.
+		o.feito = maxi(o.feito, quantidade) if tipo == "recebido" else o.feito + quantidade
+		if o.feito >= o.meta:
+			cumpridos.append(o)
+	for o in cumpridos:
+		moedas += o.moedas
+		objetivos[objetivos.find(o)] = Objetivos.sortear(self, objetivos.map(func(a: Dictionary) -> String: return a.tipo))
+	return cumpridos
+
+
+## Devolve os níveis alcançados.
+func ganhar_reputacao(quantidade: int) -> Array[int]:
+	var novos: Array[int] = []
+	reputacao += quantidade
+	while reputacao >= Regras.reputacao_do_nivel(nivel):
+		reputacao -= Regras.reputacao_do_nivel(nivel)
+		nivel += 1
+		novos.append(nivel)
+		if nivel > Regras.NIVEL_FINAL:
+			moedas += Regras.PREMIO_NIVEL
+	return novos
 
 
 ## Quanto cada suprimento será usado hoje se todos os pedidos forem atendidos.
 func necessidade() -> Dictionary:
-	var n := {"racao": 0, "racao_especial": 0, "xampu": 0}
+	var n := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0}
 	for h in hospedes():
 		n["racao_especial" if h.especial == "dieta" else "racao"] += 2
 		n.xampu += 1
 	return n
 
+
+# --- Compras ---
 
 func _pagar(preco: int) -> bool:
 	if moedas < preco:
@@ -43,7 +93,7 @@ func _pagar(preco: int) -> bool:
 
 
 func comprar_suprimento(tipo: String, quantidade: int) -> bool:
-	if not _pagar(Regras.PRECO_SUPRIMENTO[tipo] * quantidade):
+	if not liberado(tipo) or not _pagar(Regras.PRECO_SUPRIMENTO[tipo] * quantidade):
 		return false
 	estoque[tipo] += quantidade
 	return true
@@ -57,28 +107,28 @@ func comprar_divisoria(esquerda: int) -> bool:
 
 
 func comprar_comedouro(espaco: int) -> bool:
-	if espaco < 0 or espaco >= espacos or espaco in comedouros or not _pagar(Regras.PRECO_COMEDOURO):
+	if not liberado("comedouro") or espaco < 0 or espaco >= espacos or espaco in comedouros or not _pagar(Regras.PRECO_COMEDOURO):
 		return false
 	comedouros.append(espaco)
 	return true
 
 
-func comprar_banheira() -> bool:
-	if banheira_melhor or not _pagar(Regras.PRECO_BANHEIRA):
+func comprar_item(id: String) -> bool:
+	if id in itens or not liberado(id) or not _pagar(Regras.ITENS[id].preco):
 		return false
-	banheira_melhor = true
+	itens.append(id)
 	return true
 
 
 func comprar_espaco() -> bool:
-	if espacos >= Regras.ESPACOS_MAXIMO or not _pagar(Regras.PRECO_ESPACO):
+	if not liberado("espaco") or espacos >= Regras.ESPACOS_MAXIMO or not _pagar(Regras.PRECO_ESPACO):
 		return false
 	espacos += 1
 	return true
 
 
 func contratar(funcao: String) -> bool:
-	if funcao in funcionarios or funcionarios.size() >= Regras.FUNCIONARIOS_MAXIMO:
+	if not liberado(funcao) or funcao in funcionarios or funcionarios.size() >= Regras.FUNCIONARIOS_MAXIMO:
 		return false
 	funcionarios.append(funcao)
 	return true
@@ -103,9 +153,10 @@ func pagar_salarios() -> Dictionary:
 
 func para_dados() -> Dictionary:
 	return {
-		"versao": 1, "semente": semente, "dia": dia, "moedas": moedas, "estoque": estoque,
+		"versao": 2, "semente": semente, "dia": dia, "moedas": moedas, "estoque": estoque,
 		"espacos": espacos, "divisorias": divisorias, "comedouros": comedouros,
-		"banheira_melhor": banheira_melhor, "funcionarios": funcionarios,
+		"itens": itens, "funcionarios": funcionarios,
+		"nivel": nivel, "reputacao": reputacao, "objetivos": objetivos,
 	}
 
 
@@ -115,15 +166,24 @@ static func de_dados(d: Dictionary) -> Partida:
 	p.dia = int(d.dia)
 	p.moedas = int(d.moedas)
 	for tipo in p.estoque:
-		p.estoque[tipo] = int(d.estoque[tipo])
+		p.estoque[tipo] = int(d.estoque.get(tipo, 0))
 	p.espacos = int(d.espacos)
 	for i in d.divisorias:
 		p.divisorias.append(int(i))
 	for i in d.comedouros:
 		p.comedouros.append(int(i))
-	p.banheira_melhor = bool(d.banheira_melhor)
+	for id in d.get("itens", ["banheira"] if d.get("banheira_melhor", false) else []):
+		p.itens.append(str(id))
+	p.nivel = int(d.get("nivel", 1))
+	p.reputacao = int(d.get("reputacao", 0))
+	for o in d.get("objetivos", []):
+		p.objetivos.append({
+			"tipo": str(o.tipo), "meta": int(o.meta), "feito": int(o.feito),
+			"moedas": int(o.moedas), "reputacao": int(o.reputacao),
+		})
 	for f in d.funcionarios:
 		p.funcionarios.append(str(f))
+	p.completar_objetivos()
 	return p
 
 
@@ -136,10 +196,11 @@ func salvar(arquivo := ARQUIVO) -> bool:
 	return true
 
 
+## Lê também a versão 1, de antes dos níveis: tudo o que foi comprado continua valendo.
 static func carregar(arquivo := ARQUIVO) -> Partida:
 	if not FileAccess.file_exists(arquivo):
 		return null
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(arquivo))
-	if not (d is Dictionary) or int(d.get("versao", 0)) != 1:
+	if not (d is Dictionary) or not int(d.get("versao", 0)) in [1, 2]:
 		return null
 	return de_dados(d)

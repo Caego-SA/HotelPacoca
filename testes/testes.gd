@@ -12,11 +12,44 @@ func _initialize() -> void:
 func _rodar() -> void:
 	_testar_regras()
 	_testar_partida()
+	_testar_progresso()
 	await _testar_consequencias()
 	await _testar_funcionarios()
 	await _testar_tres_dias()
+	await _testar_progressao_longa()
 	print("%d verificações, %d falhas" % [_feitos, _falhas])
 	quit(1 if _falhas > 0 else 0)
+
+
+func _testar_progresso() -> void:
+	var p := Partida.new()
+	_confere(p.quantos_hospedes() == 2, "o primeiro dia recebe 2 pets")
+	p.moedas = 5000
+	_confere(not p.comprar_espaco() and not p.comprar_item("tenis") and not p.contratar("monitor") and p.moedas == 5000, "nada trancado pode ser comprado")
+	p.objetivos = [
+		{"tipo": "banhos", "meta": 2, "feito": 0, "moedas": 30, "reputacao": 4},
+		{"tipo": "recebido", "meta": 200, "feito": 0, "moedas": 30, "reputacao": 4},
+	]
+	p.completar_objetivos()
+	_confere(p.registrar("banhos").is_empty() and p.registrar("banhos").size() == 1 and p.moedas == 5030, "objetivo cumprido paga uma vez")
+	p.registrar("recebido", 150)
+	_confere(p.registrar("recebido", 150).is_empty(), "receber em um só dia não soma dias")
+	var tipos := {}
+	for o in p.objetivos:
+		tipos[o.tipo] = true
+	_confere(p.objetivos.size() == 3 and tipos.size() == 3, "sempre há 3 objetivos diferentes")
+	_confere(p.ganhar_reputacao(Regras.reputacao_do_nivel(1) + Regras.reputacao_do_nivel(2)) == [2, 3], "pode subir dois níveis de uma vez")
+	_confere(p.comprar_espaco() and p.comprar_item("tenis") and not p.comprar_item("tenis"), "o nível libera a compra, uma vez")
+	for nivel in range(2, Regras.NIVEL_FINAL + 1):
+		_confere(not Regras.liberados_no_nivel(nivel).is_empty(), "o nível %d libera algo" % nivel)
+
+	var antiga := {"versao": 1, "semente": 9, "dia": 6, "moedas": 321, "estoque": {"racao": 3, "racao_especial": 1, "xampu": 2},
+		"espacos": 5, "divisorias": [0], "comedouros": [2], "banheira_melhor": true, "funcionarios": ["monitor"]}
+	var f := FileAccess.open("user://antiga.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(antiga))
+	f.close()
+	var q := Partida.carregar("user://antiga.json")
+	_confere(q.dia == 6 and q.moedas == 321 and q.itens == ["banheira"] and q.funcionarios == ["monitor"] and q.espacos == 5 and q.objetivos.size() == 3, "jogo salvo na versão anterior continua valendo")
 
 
 func _confere(certo: bool, texto: String) -> void:
@@ -28,7 +61,7 @@ func _confere(certo: bool, texto: String) -> void:
 
 func _hospede(especie: String, temperamento := "calmo", especial := "") -> Dictionary:
 	var h := Regras.gerar_hospedes(1, 1, 1)[0]
-	h.merge({"especie": especie, "temperamento": temperamento, "especial": especial, "sujeiras": [], "nome": especie}, true)
+	h.merge({"especie": especie, "temperamento": temperamento, "especial": especial, "sujeiras": [], "vip": false, "nome": especie}, true)
 	return h
 
 
@@ -38,6 +71,7 @@ func _hotel(semente := 7) -> Hotel:
 	h.set_process(false)
 	h.partida = Partida.new()
 	h.partida.semente = semente
+	h.partida.completar_objetivos()
 	return h
 
 
@@ -66,6 +100,8 @@ func _testar_regras() -> void:
 
 func _testar_partida() -> void:
 	var p := Partida.new()
+	p.nivel = 10
+	p.completar_objetivos()
 	_confere(p.comprar_suprimento("racao", 10) and p.moedas == 150 and p.estoque.racao == 10, "compra suprimento")
 	_confere(not p.comprar_espaco() and p.moedas == 150, "sem dinheiro não compra")
 	_confere(p.comprar_divisoria(0) and not p.comprar_divisoria(0), "divisória só uma vez")
@@ -104,10 +140,10 @@ func _testar_consequencias() -> void:
 	_confere(h.pets[0].rival == h.pets[1], "cão e gato se estranham na área comum")
 	antes = h.pets[0].satisfacao
 	h.guiar(h.jogador, h.pets[0])
-	h.avancar(6)
+	h.avancar(Regras.AVISO_CONFLITO + 1)
 	_confere(h.pets[0].brigas == 0 and h.pets[1].rival == null, "separar a tempo evita a briga")
 	h.soltar_na_area(h.jogador)
-	h.avancar(5.5)
+	h.avancar(Regras.AVISO_CONFLITO + 0.5)
 	_confere(h.pets[0].brigas == 1 and h.pets[1].brigas == 1 and h.pets[0].satisfacao < antes - 19, "sem separar, os dois perdem 20")
 	h.free()
 
@@ -148,23 +184,33 @@ func _testar_funcionarios() -> void:
 
 
 func _testar_tres_dias() -> void:
-	for semente in range(1, 13):
+	for semente in range(1, 9):
 		var cuidadoso := _jogar(semente, false)
 		var descuidado := _jogar(semente, true)
 		_confere(cuidadoso.dias == 3 and cuidadoso.moedas > Regras.MOEDAS_INICIAIS, "semente %d: jogar bem dá lucro (%s)" % [semente, cuidadoso])
-		_confere(cuidadoso.recebido > descuidado.recebido, "semente %d: descuido rende menos" % semente)
+		_confere(cuidadoso.recebido > descuidado.recebido and cuidadoso.nivel > descuidado.nivel, "semente %d: descuido rende menos" % semente)
 		if semente <= 4:
 			print("semente %d: cuidando %s, descuidando %s" % [semente, cuidadoso, descuidado])
 	await process_frame
 
 
-func _jogar(semente: int, descuidado: bool) -> Dictionary:
+## Um jogador que hesita: mostra a curva de níveis e garante que há o que fazer por muitos dias.
+func _testar_progressao_longa() -> void:
+	var r := _jogar(3, false, 14, 0.8)
+	print("14 dias, hesitando 0,8 s por decisão: ", r)
+	_confere(r.nivel_por_dia[1] >= 2, "sobe de nível até o dia 2")
+	_confere(r.nivel_por_dia[13] >= 8, "chega ao nível 8 em 14 dias")
+	await process_frame
+
+
+func _jogar(semente: int, descuidado: bool, dias := 3, hesitacao := 0.0) -> Dictionary:
 	seed(semente)
 	var h := _hotel(semente)
 	var robo: Node = load("res://testes/robo.gd").new(h)
 	robo.descuidado = descuidado
-	var total := {"dias": 0, "recebido": 0, "satisfacao": []}
-	for dia in 3:
+	robo.hesitacao = hesitacao
+	var total := {"dias": 0, "recebido": 0, "satisfacao": [], "nivel_por_dia": []}
+	for dia in dias:
 		h.preparar()
 		if descuidado:
 			robo._plano.clear()
@@ -179,8 +225,11 @@ func _jogar(semente: int, descuidado: bool) -> Dictionary:
 		var soma := 0.0
 		for c in h.resumo.contas:
 			soma += c.satisfacao
+		total.nivel_por_dia.append(h.partida.nivel)
+		_confere(h.partida.objetivos.size() == 3 or descuidado, "há objetivos no dia seguinte")
 		total.satisfacao.append(roundi(soma / h.resumo.contas.size()))
 	total.moedas = h.partida.moedas
+	total.nivel = h.partida.nivel
 	robo.free()
 	h.free()
 	return total

@@ -6,7 +6,8 @@ const TINTA := Color("5b3a21")
 const SUAVE := Color("8c6b4f")
 const CREME := Color("fff6e6")
 const DESTAQUE := Color("c4562f")
-const NOME_SUPRIMENTO := {"racao": "Ração", "racao_especial": "Ração especial", "xampu": "Xampu"}
+const NOME_SUPRIMENTO := {"racao": "Ração", "racao_especial": "Ração especial", "xampu": "Xampu", "petisco": "Petisco"}
+const TRANCADO := Color("a8967f")
 
 var hotel: Hotel
 var _raiz: Control
@@ -18,6 +19,10 @@ var _dica: Label
 var _ficha: PanelContainer
 var _ficha_texto: Label
 var _avisos: VBoxContainer
+var _objetivos: Label
+var _nivel: Label
+var _reputacao: ProgressBar
+var _rolagem := 0.0
 
 
 static func criar(do_hotel: Hotel) -> Interface:
@@ -81,14 +86,30 @@ func _montar_hud() -> void:
 	_raiz.add_child(_hud)
 	_relogio = _painel_fixo(Control.PRESET_TOP_LEFT, 24)
 	_estado = _painel_fixo(Control.PRESET_TOP_RIGHT, 18)
+	var esquerda := _empilhar(_relogio)
+	_nivel = _rotulo(esquerda, "", 16, DESTAQUE)
+	_reputacao = _barra_reputacao(esquerda)
+	_objetivos = _painel_fixo(Control.PRESET_BOTTOM_RIGHT, 15)
+	_objetivos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_dica = _painel_fixo(Control.PRESET_CENTER_BOTTOM, 20)
 	_ficha_texto = _painel_fixo(Control.PRESET_BOTTOM_LEFT, 17)
 	_ficha = _ficha_texto.get_parent()
 	_avisos = VBoxContainer.new()
 	_avisos.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_avisos.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 16)
+	# Embaixo, acima das dicas, para não cobrir os pets nos espaços.
+	_avisos.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 130)
+	_avisos.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_avisos.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hud.add_child(_avisos)
+
+
+func _empilhar(rotulo: Label) -> VBoxContainer:
+	var painel := rotulo.get_parent()
+	painel.remove_child(rotulo)
+	var v := _coluna(painel, 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(rotulo)
+	return v
 
 
 func _painel_fixo(lugar: Control.LayoutPreset, tamanho: int) -> Label:
@@ -97,11 +118,11 @@ func _painel_fixo(lugar: Control.LayoutPreset, tamanho: int) -> Label:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(p)
 	p.set_anchors_and_offsets_preset(lugar, Control.PRESET_MODE_MINSIZE, 16)
-	if lugar == Control.PRESET_TOP_RIGHT:
+	if lugar in [Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_RIGHT]:
 		p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	elif lugar == Control.PRESET_CENTER_BOTTOM:
 		p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	if lugar in [Control.PRESET_CENTER_BOTTOM, Control.PRESET_BOTTOM_LEFT]:
+	if lugar in [Control.PRESET_CENTER_BOTTOM, Control.PRESET_BOTTOM_LEFT, Control.PRESET_BOTTOM_RIGHT]:
 		p.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	return _rotulo(p, "", tamanho)
 
@@ -115,6 +136,15 @@ func _process(_delta: float) -> void:
 	_relogio.add_theme_color_override("font_color", DESTAQUE if hotel.relogio > Regras.DURACAO_DIA - 45.0 else TINTA)
 	var e := hotel.partida.estoque
 	_estado.text = "%d moedas   Ração %d   Especial %d   Xampu %d" % [hotel.partida.moedas, e.racao, e.racao_especial, e.xampu]
+	if hotel.partida.liberado("petisco"):
+		_estado.text += "   Petisco %d" % e.petisco
+	_nivel.text = "Nível %d" % hotel.partida.nivel
+	_reputacao.max_value = Regras.reputacao_do_nivel(hotel.partida.nivel)
+	_reputacao.value = hotel.partida.reputacao
+	var metas: Array[String] = []
+	for o in hotel.partida.objetivos:
+		metas.append("%s   %d/%d" % [Objetivos.texto(o), mini(o.feito, o.meta), o.meta])
+	_objetivos.text = "\n".join(metas)
 
 	var linhas: Array[String] = []
 	var cuidar := hotel.jogador.opcao_cuidar()
@@ -126,6 +156,8 @@ func _process(_delta: float) -> void:
 			linhas.append(cuidar.texto if cuidar.has("impedido") else "[E] " + cuidar.texto)
 		if not guia.is_empty():
 			linhas.append(guia.texto if guia.has("impedido") else "[Q] " + guia.texto)
+	if hotel.jogador.opcao_petisco() != null and not hotel.jogador.ocupada():
+		linhas.append("[R] Dar petisco para " + hotel.jogador.opcao_petisco().hospede.nome)
 	if hotel.pode_encerrar():
 		linhas.append("[F] Tudo pronto: encerrar o dia")
 	_dica.text = "\n".join(linhas)
@@ -140,6 +172,8 @@ func _process(_delta: float) -> void:
 func _descrever(p: Pet) -> String:
 	var h := p.hospede
 	var t := "%s\n%s %s\nSatisfação %d" % [h.nome, Regras.NOME_ESPECIE[h.especie].capitalize(), Regras.NOME_TEMPERAMENTO[h.temperamento], roundi(p.satisfacao)]
+	if h.vip:
+		t += "\nHóspede VIP: paga em dobro"
 	if h.especial != "":
 		t += "\nPrecisa de " + Regras.NOME_ESPECIAL[h.especial]
 	var quer: Array[String] = []
@@ -296,6 +330,7 @@ func _ajuda(pai: Control) -> void:
 		["WASD ou setas", "Andar"],
 		["E ou espaço", "Cuidar: comida, banho, remédio, limpeza, separar"],
 		["Q", "Pegar o pet pela guia, ou deixá-lo no lugar"],
+		["R", "Dar um petisco, quando tiver"],
 		["Esc ou P", "Pausar"],
 	]:
 		_rotulo(g, par[0], 17, DESTAQUE)
@@ -323,36 +358,52 @@ func _comprar(compra: Callable) -> void:
 
 func _tela_preparar() -> void:
 	var j := hotel.partida
-	var v := _janela(1130)
+	var v := _janela(1180)
 	var topo := _linha(v, 24)
 	_esticar(_rotulo(topo, "Dia %d: preparar o hotel" % j.dia, 30))
 	_rotulo(topo, "%d moedas" % j.moedas, 30, DESTAQUE)
 
 	var colunas := _linha(v, 28)
-	var chegam := _coluna(colunas, 4)
-	chegam.custom_minimum_size.x = 250
-	_rotulo(chegam, "Chegam hoje", 20, DESTAQUE)
+	var esquerda := _coluna(colunas, 6)
+	esquerda.custom_minimum_size.x = 310
+	_rotulo(esquerda, "Hotel nível %d" % j.nivel, 20, DESTAQUE)
+	_barra_reputacao(esquerda)
+	_rotulo(esquerda, _proximo_nivel(), 14, SUAVE).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rotulo(esquerda, "Objetivos", 20, DESTAQUE)
+	for o in j.objetivos:
+		var texto := _rotulo(esquerda, Objetivos.texto(o), 16)
+		texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_rotulo(esquerda, "%d de %d, vale %d moedas" % [mini(o.feito, o.meta), o.meta, o.moedas], 14, SUAVE)
+	_rotulo(esquerda, "Chegam hoje", 20, DESTAQUE)
+	var chegam := _coluna(esquerda, 0)
 	for h in j.hospedes():
 		var extra: String = "" if h.especial == "" else ", " + Regras.NOME_ESPECIAL[h.especial]
-		_rotulo(chegam, "%s (%s%s)" % [h.nome, Regras.NOME_ESPECIE[h.especie], extra], 17)
+		_rotulo(chegam, "%s (%s%s%s)" % [h.nome, Regras.NOME_ESPECIE[h.especie], ", VIP" if h.vip else "", extra], 15)
 
-	var meio := _coluna(colunas, 8)
+	var meio := _coluna(colunas, 6)
 	_esticar(meio)
 	_rotulo(meio, "Suprimentos", 20, DESTAQUE)
 	var precisa := j.necessidade()
 	for tipo in Regras.PRECO_SUPRIMENTO:
+		if not j.liberado(tipo):
+			_bloqueado(meio, NOME_SUPRIMENTO[tipo], Regras.nivel_de(tipo))
+			continue
 		var preco: int = Regras.PRECO_SUPRIMENTO[tipo]
 		var l := _linha(meio)
 		var nome := _coluna(l, 0)
 		_esticar(nome)
 		_rotulo(nome, "%s: %d" % [NOME_SUPRIMENTO[tipo], j.estoque[tipo]])
-		_rotulo(nome, "usa até %d hoje, %d moedas cada" % [precisa[tipo], preco], 14, DESTAQUE if j.estoque[tipo] < precisa[tipo] else SUAVE)
+		var uso := "1 por pet ao dia, agrada na hora" if tipo == "petisco" else "usa até %d hoje" % precisa[tipo]
+		_rotulo(nome, "%s, %d moedas" % [uso, preco], 14, DESTAQUE if j.estoque[tipo] < precisa[tipo] else SUAVE)
 		for n in [1, 5]:
 			_botao(l, "+%d" % n, _comprar.bind(j.comprar_suprimento.bind(tipo, n)), j.moedas >= preco * n)
 
 	_rotulo(meio, "Funcionários (até %d)" % Regras.FUNCIONARIOS_MAXIMO, 20, DESTAQUE)
 	for f in Regras.FUNCIONARIOS:
 		var dados: Dictionary = Regras.FUNCIONARIOS[f]
+		if not j.liberado(f) and not f in j.funcionarios:
+			_bloqueado(meio, dados.nome, Regras.nivel_de(f))
+			continue
 		var l := _linha(meio)
 		var nome := _coluna(l, 0)
 		_esticar(nome)
@@ -363,25 +414,85 @@ func _tela_preparar() -> void:
 		else:
 			_botao(l, "Contratar", _comprar.bind(j.contratar.bind(f)), j.funcionarios.size() < Regras.FUNCIONARIOS_MAXIMO)
 
-	var direita := _coluna(colunas, 8)
+	var direita := _coluna(colunas, 6)
 	_esticar(direita)
 	_rotulo(direita, "Melhorias", 20, DESTAQUE)
-	_melhoria(direita, "Novo espaço", "%d de %d" % [j.espacos, Regras.ESPACOS_MAXIMO], Regras.PRECO_ESPACO, j.comprar_espaco, j.espacos < Regras.ESPACOS_MAXIMO)
-	_melhoria(direita, "Banheira melhor", "banho na metade do tempo", Regras.PRECO_BANHEIRA, j.comprar_banheira, not j.banheira_melhor)
-	_rotulo(direita, "Divisória entre espaços, %d moedas" % Regras.PRECO_DIVISORIA)
-	var d := HFlowContainer.new()
-	direita.add_child(d)
-	for i in j.espacos - 1:
-		_botao(d, "%d e %d" % [i + 1, i + 2], _comprar.bind(j.comprar_divisoria.bind(i)), j.moedas >= Regras.PRECO_DIVISORIA and not i in j.divisorias)
-	_rotulo(direita, "Comedouro automático, %d moedas" % Regras.PRECO_COMEDOURO)
-	var c := HFlowContainer.new()
-	direita.add_child(c)
-	for i in j.espacos:
-		_botao(c, "%d" % (i + 1), _comprar.bind(j.comprar_comedouro.bind(i)), j.moedas >= Regras.PRECO_COMEDOURO and not i in j.comedouros)
+	var rolo := ScrollContainer.new()
+	rolo.custom_minimum_size.y = 440
+	rolo.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	direita.add_child(rolo)
+	var lista := _coluna(rolo, 8)
+	_esticar(lista)
+	_melhorias(lista)
+	# A loja é refeita a cada compra: volta para onde a lista estava.
+	rolo.get_v_scroll_bar().value_changed.connect(func(valor: float) -> void: _rolagem = valor)
+	var onde := _rolagem
+	(func() -> void:
+		await get_tree().process_frame
+		if is_instance_valid(rolo):
+			rolo.scroll_vertical = int(onde)).call()
 
 	var abrir := _botao(v, "Abrir o hotel", hotel.abrir_hotel)
 	abrir.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_principal(abrir)
+
+
+func _melhorias(pai: Control) -> void:
+	var j := hotel.partida
+	_rotulo(pai, "Divisória entre espaços, %d moedas" % Regras.PRECO_DIVISORIA)
+	var d := HFlowContainer.new()
+	pai.add_child(d)
+	for i in j.espacos - 1:
+		_botao(d, "%d e %d" % [i + 1, i + 2], _comprar.bind(j.comprar_divisoria.bind(i)), j.moedas >= Regras.PRECO_DIVISORIA and not i in j.divisorias)
+	if j.liberado("espaco"):
+		_melhoria(pai, "Novo espaço", "%d de %d" % [j.espacos, Regras.ESPACOS_MAXIMO], Regras.PRECO_ESPACO, j.comprar_espaco, j.espacos < Regras.ESPACOS_MAXIMO)
+	if j.liberado("comedouro"):
+		_rotulo(pai, "Comedouro automático, %d moedas" % Regras.PRECO_COMEDOURO)
+		var c := HFlowContainer.new()
+		pai.add_child(c)
+		for i in j.espacos:
+			_botao(c, "%d" % (i + 1), _comprar.bind(j.comprar_comedouro.bind(i)), j.moedas >= Regras.PRECO_COMEDOURO and not i in j.comedouros)
+	for id in Regras.ITENS:
+		if j.liberado(id) and not id in j.itens:
+			_melhoria(pai, Regras.ITENS[id].nome, Regras.ITENS[id].faz, Regras.ITENS[id].preco, j.comprar_item.bind(id), true)
+
+	var trancados := {}
+	for id in ["espaco", "comedouro"] + Regras.ITENS.keys():
+		if not j.liberado(id) and not id in j.itens:
+			trancados[id] = Regras.nivel_de(id)
+	var ordem := trancados.keys()
+	ordem.sort_custom(func(a: String, b: String) -> bool: return trancados[a] < trancados[b])
+	for id in ordem:
+		_bloqueado(pai, Regras.NOME_LIBERADO[id] if Regras.NOME_LIBERADO.has(id) else Regras.ITENS[id].nome, trancados[id])
+	for id in j.itens:
+		_melhoria(pai, Regras.ITENS[id].nome, Regras.ITENS[id].faz, 0, Callable(), false)
+
+
+func _bloqueado(pai: Control, nome: String, nivel: int) -> void:
+	var l := _linha(pai)
+	_esticar(_rotulo(l, nome, 17, TRANCADO))
+	_rotulo(l, "nível %d" % nivel, 15, TRANCADO)
+
+
+func _barra_reputacao(pai: Control) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.custom_minimum_size.y = 12
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_theme_stylebox_override("background", _caixa(Color("ead9bb"), 0, 6))
+	b.add_theme_stylebox_override("fill", _caixa(Color("e0a526"), 0, 6))
+	b.max_value = Regras.reputacao_do_nivel(hotel.partida.nivel)
+	b.value = hotel.partida.reputacao
+	pai.add_child(b)
+	return b
+
+
+func _proximo_nivel() -> String:
+	var j := hotel.partida
+	var falta := Regras.reputacao_do_nivel(j.nivel) - j.reputacao
+	var libera := Regras.liberados_no_nivel(j.nivel + 1)
+	var premio := ", ".join(libera) if not libera.is_empty() else "%d moedas" % Regras.PREMIO_NIVEL
+	return "Faltam %d pontos para o nível %d: %s" % [falta, j.nivel + 1, premio]
 
 
 func _melhoria(pai: Control, nome: String, detalhe: String, preco: int, compra: Callable, disponivel: bool) -> void:
@@ -389,7 +500,7 @@ func _melhoria(pai: Control, nome: String, detalhe: String, preco: int, compra: 
 	var textos := _coluna(l, 0)
 	_esticar(textos)
 	_rotulo(textos, nome)
-	_rotulo(textos, detalhe, 14, SUAVE)
+	_rotulo(textos, detalhe, 14, SUAVE).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_botao(l, "%d moedas" % preco if disponivel else "Completo", _comprar.bind(compra), disponivel and hotel.partida.moedas >= preco)
 
 
@@ -411,6 +522,14 @@ func _tela_resumo() -> void:
 		faltas.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_esticar(faltas)
 	_rotulo(v, "Recebido: %d     Salários: %d     Em caixa: %d moedas" % [r.recebido, r.salarios, hotel.partida.moedas], 20, DESTAQUE)
+	var cumpridos := _coluna(v, 0)
+	for o in r.cumpridos:
+		_rotulo(cumpridos, "Objetivo cumprido: %s (+%d moedas)" % [Objetivos.texto(o), o.moedas], 16)
+	for n in r.niveis:
+		var libera := Regras.liberados_no_nivel(n)
+		_rotulo(v, "Nível %d! %s" % [n, "Liberou: " + ", ".join(libera) if not libera.is_empty() else "Prêmio de %d moedas" % Regras.PREMIO_NIVEL], 22, Color("2f7d4a"))
+	if r.niveis.is_empty():
+		_rotulo(v, _proximo_nivel(), 16, SUAVE)
 	for f in r.sairam:
 		_rotulo(v, "%s foi embora: faltou dinheiro para o salário." % Regras.FUNCIONARIOS[f].nome)
 	if not r.salvo:

@@ -15,7 +15,8 @@ const MARROM := Color("8a5a34")
 var _bloqueios: Array[Node3D] = []
 var _divisorias: Array[Node3D] = []
 var _comedouros: Array[Node3D] = []
-var _torneira: Node3D
+## Cenário de cada item comprado.
+var _itens := {}
 var _espacos := 0
 
 
@@ -88,7 +89,8 @@ func atualizar(partida: Partida) -> void:
 		_comedouros[i].visible = i in partida.comedouros
 		if i < _divisorias.size():
 			_divisorias[i].visible = i in partida.divisorias
-	_torneira.visible = partida.banheira_melhor
+	for id in _itens:
+		_itens[id].visible = id in partida.itens
 
 
 func _ready() -> void:
@@ -149,11 +151,10 @@ func _ready() -> void:
 	Formas.caixa(self, Vector3(4.2, 0.02, 3.6), Vector3(-1, 0.01, 4.7), Color("bfe0e6"))
 	Formas.caixa(self, Vector3(2.0, 0.6, 1.2), BANHEIRA + Vector3(0, 0.3, 0), Color("ffffff"))
 	Formas.caixa(self, Vector3(1.7, 0.05, 0.9), BANHEIRA + Vector3(0, 0.6, 0), Color("6fc3dd"))
-	_torneira = Node3D.new()
-	_torneira.position = BANHEIRA + Vector3(1.0, 0, 0)
-	add_child(_torneira)
-	Formas.cilindro(_torneira, 0.06, 0.06, 1.7, Vector3(0.1, 0.85, 0), Color("e0a526"))
-	Formas.cilindro(_torneira, 0.3, 0.12, 0.15, Vector3(-0.3, 1.7, 0), Color("e0a526"))
+	var torneira := _item("banheira")
+	torneira.position = BANHEIRA + Vector3(1.0, 0, 0)
+	Formas.cilindro(torneira, 0.06, 0.06, 1.7, Vector3(0.1, 0.85, 0), Color("e0a526"))
+	Formas.cilindro(torneira, 0.3, 0.12, 0.15, Vector3(-0.3, 1.7, 0), Color("e0a526"))
 	_placa("Banho", Vector3(-1, 0.04, 3.25))
 
 	# Área comum
@@ -163,6 +164,8 @@ func _ready() -> void:
 	Formas.caixa(self, Vector3(0.9, 0.5, 0.9), Vector3(10.7, 0.25, 1.8), Color("f2c14e"))
 	Formas.cilindro(self, 0.18, 0.18, 1.2, Vector3(10.7, 1.1, 1.8), Color("d9a86c"))
 	_placa("Área comum", Vector3(meio.x, 0.05, AREA.position.y + 0.5))
+
+	_montar_itens()
 
 	var sol := DirectionalLight3D.new()
 	sol.rotation_degrees = Vector3(-58, -35, 0)
@@ -180,6 +183,58 @@ func _ready() -> void:
 	ambiente.environment.ambient_light_color = Color("dfe6f2")
 	ambiente.environment.ambient_light_energy = 0.28
 	add_child(ambiente)
+
+
+func _item(id: String) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	_itens[id] = n
+	return n
+
+
+## Tudo fica encostado nas paredes ou no alto, fora do caminho.
+func _montar_itens() -> void:
+	var caminhas := _item("caminhas")
+	for i in Regras.ESPACOS_MAXIMO:
+		Formas.cilindro(caminhas, 0.95, 0.85, 0.16, Vector3(centro_espaco(i).x + 0.4, 0.09, -5.9), Color("b06fc4"))
+		Formas.cilindro(caminhas, 0.65, 0.65, 0.04, Vector3(centro_espaco(i).x + 0.4, 0.18, -5.9), Color("f3e3f7"))
+
+	var tunel := _item("tunel")
+	for i in 5:
+		var arco := TorusMesh.new()
+		arco.inner_radius = 0.42
+		arco.outer_radius = 0.6
+		var peca := Formas.peca(tunel, arco, Vector3(6.2 + i * 0.32, 0.45, 6.0), Color("e4572e") if i % 2 == 0 else Color("f2c14e"))
+		peca.rotation_degrees.z = 90
+
+	var vasos := _item("vasos")
+	for p in [Vector3(-11.6, 0, 0.2), Vector3(11.6, 0, -2.0), Vector3(-11.6, 0, 6.6), Vector3(2.4, 0, 6.6)]:
+		Formas.cilindro(vasos, 0.22, 0.3, 0.45, p + Vector3(0, 0.22, 0), Color("c4562f"))
+		Formas.esfera(vasos, 0.4, p + Vector3(0, 0.8, 0), Color("3f8a4f"))
+		Formas.esfera(vasos, 0.26, p + Vector3(0.12, 1.15, 0), Color("56a866"))
+
+	var musica := _item("musica")
+	for x in [4.6, 11.4]:
+		Formas.caixa(musica, Vector3(0.5, 0.9, 0.4), Vector3(x, 0.45, 0.6), Color("4b4240"))
+		for y in [0.28, 0.65]:
+			Formas.esfera(musica, 0.15, Vector3(x, y, 0.8), Color("e8c795"), Vector3(1, 1, 0.3))
+
+	# No jardim, em frente à porta.
+	var fonte := _item("fonte")
+	fonte.position = Vector3(-3.0, 0, 8.6)
+	Formas.cilindro(fonte, 0.95, 1.05, 0.35, Vector3(0, 0.1, 0), Color("cfc8bd"))
+	Formas.cilindro(fonte, 0.88, 0.88, 0.04, Vector3(0, 0.28, 0), Color("6fc3dd"))
+	Formas.cilindro(fonte, 0.14, 0.1, 0.8, Vector3(0, 0.6, 0), Color("cfc8bd"))
+	Formas.cilindro(fonte, 0.2, 0.45, 0.15, Vector3(0, 1.0, 0), Color("6fc3dd"))
+
+	var estatua := _item("estatua")
+	estatua.position = Vector3(-9.6, 0, 8.6)
+	var ouro := Color("ffc928")
+	Formas.caixa(estatua, Vector3(1.0, 0.5, 1.0), Vector3(0, 0.2, 0), Color("cfc8bd"))
+	Formas.esfera(estatua, 0.32, Vector3(0, 0.85, 0), ouro, Vector3(1, 1.3, 1))
+	Formas.esfera(estatua, 0.28, Vector3(0, 1.4, 0.1), ouro)
+	for x in [-0.25, 0.25]:
+		Formas.esfera(estatua, 0.13, Vector3(x, 1.42, 0.1), ouro, Vector3(0.5, 1.5, 0.9))
 
 
 func _placa(texto: String, posicao: Vector3) -> void:

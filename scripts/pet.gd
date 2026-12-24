@@ -25,6 +25,9 @@ var rival: Pet = null
 var pausa_conflito := 0.0
 var brigas := 0
 var comeu_especial := false
+var ganhou_petisco := false
+## Multiplica as perdas; as caminhas macias o reduzem.
+var conforto := 1.0
 var _sujeiras: Array = []
 var _destino := Vector3.ZERO
 var _corpo: Node3D
@@ -56,7 +59,8 @@ func tudo_feito() -> bool:
 	return hospede.pedidos.all(func(p: Dictionary) -> bool: return p.estado == "feito")
 
 
-func atender(tipo: String) -> void:
+## Devolve quanta satisfação o cuidado rendeu.
+func atender(tipo: String) -> float:
 	for p in hospede.pedidos:
 		if p.tipo == tipo and p.estado == "pendente":
 			p.estado = "feito"
@@ -64,7 +68,8 @@ func atender(tipo: String) -> void:
 			if tipo == "brincar" and hospede.temperamento == "brincalhao":
 				ganho = Regras.GANHO_BRINCAR_BRINCALHAO
 			mudar_satisfacao(ganho)
-			return
+			return ganho
+	return 0.0
 
 
 func mudar_satisfacao(valor: float) -> void:
@@ -87,7 +92,7 @@ func passar_tempo(dt: float, incomodos: float) -> void:
 				perda += Regras.PERDA_PEDIDO
 	if hospede.temperamento == "calmo":
 		perda *= Regras.FATOR_CALMO
-	mudar_satisfacao(-perda * dt)
+	mudar_satisfacao(-perda * conforto * dt)
 
 
 func vai_sujar() -> bool:
@@ -180,3 +185,8 @@ func _ready() -> void:
 			Formas.cilindro(_corpo, 0.09, 0.0, 0.2, cabeca + Vector3(x, 0.25, 0), escuro)
 		var rabo := Formas.cilindro(_corpo, 0.04, 0.035, 0.6, Vector3(0, 0.7, -0.45), escuro)
 		rabo.rotation_degrees.x = -12
+	if hospede.vip:
+		Formas.cilindro(_corpo, 0.13, 0.17, 0.12, cabeca + Vector3(0, 0.27, 0), Color("ffc928"))
+		for i in 5:
+			var volta := Vector3(0.15, 0.36, 0).rotated(Vector3.UP, TAU * i / 5.0)
+			Formas.cilindro(_corpo, 0.04, 0.0, 0.1, cabeca + volta, Color("ffc928"))

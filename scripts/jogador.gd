@@ -1,6 +1,6 @@
 class_name Jogador
 extends Pessoa
-## Quem o jogador controla. E cuida; Q pega ou solta a guia.
+## Quem o jogador controla. E cuida; Q pega ou solta a guia; R dá petisco.
 
 const ALCANCE_PET := 1.9
 const ALCANCE_SUJEIRA := 1.5
@@ -17,7 +17,7 @@ func passo(dt: float) -> void:
 	if comando != Vector2.ZERO:
 		if ocupada():
 			cancelar()
-		andar(Vector3(comando.x, 0, comando.y), Regras.VELOCIDADE_JOGADOR, dt)
+		andar(Vector3(comando.x, 0, comando.y), Regras.VELOCIDADE_JOGADOR * (Regras.FATOR_TENIS if "tenis" in hotel.partida.itens else 1.0), dt)
 	else:
 		andar(Vector3.ZERO, 0.0, dt)
 	continuar_cuidado(dt)
@@ -119,3 +119,16 @@ func apertar_guia() -> void:
 		"espaco": hotel.deixar_no_espaco(self, o.espaco)
 		"area": hotel.soltar_na_area(self)
 		"guiar": hotel.guiar(self, o.pet)
+
+
+func opcao_petisco() -> Pet:
+	var p := pet_perto()
+	if p == null or p.ganhou_petisco or hotel.partida.estoque.petisco <= 0:
+		return null
+	return p
+
+
+func apertar_petisco() -> void:
+	var p := opcao_petisco()
+	if p != null and not ocupada():
+		hotel.dar_petisco(p)

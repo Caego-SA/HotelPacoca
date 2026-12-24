@@ -1,0 +1,53 @@
+class_name Objetivos
+## Objetivos curtos que se renovam: cumprir um sorteia outro na hora.
+
+const ATIVOS := 3
+
+const TEXTOS := {
+	"refeicoes": "Sirva %d refeições",
+	"banhos": "Dê %d banhos",
+	"brincadeiras": "Leve %d pets para brincar",
+	"limpezas": "Limpe %d sujeiras",
+	"petiscos": "Dê %d petiscos",
+	"contentes": "Deixe %d pets muito satisfeitos",
+	"paz": "Dias sem nenhuma briga: %d",
+	"recebido": "Receba %d moedas em um só dia",
+	"especiais": "Agrade %d pets com necessidade especial",
+	"vips": "Agrade %d hóspedes VIP",
+}
+
+
+static func texto(o: Dictionary) -> String:
+	return TEXTOS[o.tipo] % int(o.meta)
+
+
+static func disponiveis(partida: Partida) -> Array[String]:
+	var tipos: Array[String] = ["refeicoes", "banhos", "brincadeiras", "limpezas", "contentes", "paz", "recebido"]
+	if partida.liberado("petisco"):
+		tipos.append("petiscos")
+	if partida.dia >= Regras.DIA_ESPECIAIS:
+		tipos.append("especiais")
+	if partida.liberado("vip"):
+		tipos.append("vips")
+	return tipos
+
+
+static func sortear(partida: Partida, evitar: Array) -> Dictionary:
+	var tipos := disponiveis(partida).filter(func(t: String) -> bool: return not t in evitar)
+	return criar(tipos.pick_random(), partida)
+
+
+static func criar(tipo: String, partida: Partida) -> Dictionary:
+	var nivel := partida.nivel
+	var meta := 1
+	match tipo:
+		"refeicoes": meta = 4 + nivel * 2
+		"banhos", "brincadeiras": meta = 2 + nivel
+		"limpezas": meta = 2 + nivel
+		"petiscos": meta = 1 + nivel
+		"contentes": meta = 2 + nivel
+		"paz": meta = 1 + floori(nivel / 4.0)
+		"recebido": meta = partida.quantos_hospedes() * 60
+		"especiais": meta = 1 + floori(nivel / 4.0)
+		"vips": meta = 1 + floori(nivel / 6.0)
+	return {"tipo": tipo, "meta": meta, "feito": 0, "moedas": 20 + 5 * nivel, "reputacao": 4}

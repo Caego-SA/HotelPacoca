@@ -6,9 +6,19 @@ const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brinc
 const TINTA := Color("5b3a21")
 
 var hotel: Hotel
+## Textos que sobem e somem: {onde, texto, cor, idade}.
+var _flutuantes: Array[Dictionary] = []
 
 
-func _process(_delta: float) -> void:
+func _ready() -> void:
+	hotel.flutuou.connect(func(onde: Vector3, texto: String, bom: bool) -> void:
+		_flutuantes.append({"onde": onde, "texto": texto, "cor": Color("2f7d4a") if bom else Color("c4301f"), "idade": 0.0}))
+
+
+func _process(delta: float) -> void:
+	for f in _flutuantes:
+		f.idade += delta
+	_flutuantes = _flutuantes.filter(func(f: Dictionary) -> bool: return f.idade < 1.2)
 	queue_redraw()
 
 
@@ -20,6 +30,10 @@ func _draw() -> void:
 	_desenhar_cuidado(hotel.jogador)
 	for f in hotel.equipe:
 		_desenhar_cuidado(f)
+	for f in _flutuantes:
+		var c := hotel.camera.unproject_position(f.onde + Vector3(0, 1.4 + f.idade, 0)) + Vector2(38, 0)
+		draw_circle(c, 20, Color(1, 1, 1, minf(1.0, 2.4 - f.idade * 2.0)), true, -1, true)
+		_escrever(c, f.texto, 20, f.cor)
 
 
 func _na_tela(n: Node3D, altura: float) -> Vector2:
