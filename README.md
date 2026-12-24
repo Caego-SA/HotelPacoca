@@ -2,7 +2,7 @@
 
 Jogo 3D de navegador em que você cuida de um hotel para cães e gatos. Feito em Godot 4.8 com GDScript.
 
-Os modelos 3D são dos pacotes gratuitos Cube Pets, Mini Characters e Furniture Kit, da [Kenney](https://kenney.nl) (licença CC0).
+Os modelos 3D são dos pacotes gratuitos Cube Pets, Mini Characters e Furniture Kit, da [Kenney](https://kenney.nl) (licença CC0). Sons, música, pisos e prédio foram feitos para o jogo.
 
 **Jogar:** https://caego-sa.github.io/HotelPacoca/
 
@@ -16,6 +16,7 @@ Os modelos 3D são dos pacotes gratuitos Cube Pets, Mini Characters e Furniture 
 | R | Dar um petisco, depois de liberado |
 | F | Encerrar o dia, quando tudo estiver pronto |
 | Esc ou P | Pausar |
+| M | Ligar ou desligar o som |
 
 ## Desenvolvimento
 
@@ -38,6 +39,8 @@ Cada envio para `main` roda os testes e publica o jogo no GitHub Pages.
 | `scripts/mapa.gd` | O cenário e os obstáculos |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |
 | `arte/` | Os modelos da Kenney, com suas licenças, e as pelagens (`pelo_*.png`) |
+| `scripts/som.gd` | Música, efeitos e a opção de silenciar |
+| `ferramentas/` | Programas em Python que criam os sons e os pisos |
 | `testes/` | Verificações das regras e um robô que joga sozinho |
 
 O navegador só aceita o modo gráfico Compatibility e GDScript (o Godot 4 não exporta C# para a web).

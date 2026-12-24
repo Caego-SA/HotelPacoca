@@ -15,6 +15,7 @@ func _rodar() -> void:
 	_testar_progresso()
 	await _testar_consequencias()
 	await _testar_funcionarios()
+	await _testar_caminhos()
 	await _testar_tres_dias()
 	await _testar_progressao_longa()
 	print("%d verificações, %d falhas" % [_feitos, _falhas])
@@ -180,6 +181,25 @@ func _testar_funcionarios() -> void:
 		_confere(ok, funcao + " cumpre a função")
 		_confere(h.pets.all(func(p: Pet) -> bool: return p.lugar == Pet.Lugar.ESPACO), funcao + " devolve os pets aos espaços")
 		h.free()
+	await process_frame
+
+
+## As meias-paredes não podem prender ninguém no fundo da área comum.
+func _testar_caminhos() -> void:
+	var h := _hotel()
+	h.partida.funcionarios.append("limpeza")
+	h.partida.funcionarios.append("monitor")
+	_abrir(h, [_hospede("cao")])
+	h.pets[0].hospede.pedidos.clear()
+	h._sujar(h.pets[0])
+	h.sujeiras[0].position = Vector3(4.3, 0, 6.5)
+	h.guiar(h.jogador, h.pets[0])
+	h.soltar_na_area(h.jogador)
+	h.pets[0].position = Vector3(4.8, 0, 5.7)
+	h.avancar(40)
+	_confere(h.sujeiras.is_empty(), "limpeza chega ao canto da área comum")
+	_confere(h.pets[0].lugar == Pet.Lugar.ESPACO, "monitor traz o pet do fundo da área comum")
+	h.free()
 	await process_frame
 
 

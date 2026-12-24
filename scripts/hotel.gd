@@ -19,6 +19,7 @@ var sujeiras: Array[Node3D] = []
 var equipe: Array[Funcionario] = []
 var resumo := {}
 var mapa: Mapa
+var som: Som
 var jogador: Jogador
 var camera: Camera3D
 var _chegadas: Array[Dictionary] = []
@@ -30,6 +31,8 @@ var _niveis: Array[int] = []
 
 func _ready() -> void:
 	_registrar_teclas()
+	som = Som.new()
+	add_child(som)
 	mapa = Mapa.new()
 	add_child(mapa)
 	jogador = Jogador.new()
@@ -51,7 +54,7 @@ func _registrar_teclas() -> void:
 	var teclas := {
 		"esquerda": [KEY_A, KEY_LEFT], "direita": [KEY_D, KEY_RIGHT],
 		"cima": [KEY_W, KEY_UP], "baixo": [KEY_S, KEY_DOWN],
-		"cuidar": [KEY_E, KEY_SPACE], "guiar": [KEY_Q], "petisco": [KEY_R], "encerrar": [KEY_F], "pausar": [KEY_ESCAPE, KEY_P],
+		"cuidar": [KEY_E, KEY_SPACE], "guiar": [KEY_Q], "petisco": [KEY_R], "som": [KEY_M], "encerrar": [KEY_F], "pausar": [KEY_ESCAPE, KEY_P],
 	}
 	for acao in teclas:
 		if InputMap.has_action(acao):
@@ -64,6 +67,8 @@ func _registrar_teclas() -> void:
 
 
 func _unhandled_input(evento: InputEvent) -> void:
+	if evento.is_action_pressed("som"):
+		som.alternar_tudo()
 	if fase != Fase.DIA:
 		return
 	if evento.is_action_pressed("pausar"):
@@ -170,12 +175,15 @@ func encerrar_dia() -> void:
 		"cumpridos": _cumpridos.duplicate(), "niveis": _niveis.duplicate()}
 	partida.dia += 1
 	resumo.salvo = partida.salvar()
+	som.agua(false)
+	som.tocar("fim" if _niveis.is_empty() else "nivel")
 	_mudar_fase(Fase.RESUMO)
 
 
 func registrar(tipo: String, quantidade := 1) -> void:
 	for o in partida.registrar(tipo, quantidade):
 		_cumpridos.append(o)
+		som.tocar("moeda")
 		avisar("Objetivo cumprido: %s (+%d moedas)" % [Objetivos.texto(o), o.moedas])
 		_ganhar_reputacao(o.reputacao)
 
@@ -183,6 +191,7 @@ func registrar(tipo: String, quantidade := 1) -> void:
 func _ganhar_reputacao(quantidade: int) -> void:
 	for n in partida.ganhar_reputacao(quantidade):
 		_niveis.append(n)
+		som.tocar("nivel")
 		avisar("O hotel chegou ao nível %d!" % n)
 
 
@@ -226,6 +235,7 @@ func _passo(dt: float) -> void:
 		if p.lugar == Pet.Lugar.ESPACO and p.espaco in partida.comedouros and impedimento("comida", p, null) == "":
 			concluir_cuidado("comida", p, null)
 	_atualizar_area(dt)
+	som.agua(pets.any(func(p: Pet) -> bool: return p.tomando_banho))
 	if relogio >= Regras.DURACAO_DIA:
 		encerrar_dia()
 
@@ -237,6 +247,8 @@ func _receber(hospede: Dictionary) -> void:
 	p.position = Mapa.vaga_recepcao(_total_hospedes - _chegadas.size() - 1)
 	pets.append(p)
 	add_child(p)
+	som.tocar("sino")
+	som.voz_do_pet(p)
 	avisar("%s%s chegou à recepção" % [hospede.nome, " (VIP)" if hospede.vip else ""])
 
 
@@ -310,6 +322,8 @@ func _atualizar_area(dt: float) -> void:
 				b.rival = a
 				a.conflito = Regras.AVISO_CONFLITO_MUSICA if "musica" in partida.itens else Regras.AVISO_CONFLITO
 				b.conflito = a.conflito
+				som.voz_do_pet(a, true)
+				som.voz_do_pet(b, true)
 				avisar("%s e %s estão se estranhando!" % [a.hospede.nome, b.hospede.nome])
 
 
@@ -320,6 +334,8 @@ func _brigar(a: Pet, b: Pet) -> void:
 		flutuou.emit(p.position, "-%d" % Regras.PERDA_CONFLITO, false)
 		p.pausa_conflito = Regras.PAUSA_CONFLITO
 	_apaziguar(a)
+	som.voz_do_pet(a)
+	som.voz_do_pet(b)
 	avisar("%s e %s ficaram chateados" % [a.hospede.nome, b.hospede.nome])
 
 
@@ -419,6 +435,7 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 		"limpar":
 			sujeiras.erase(alvo)
 			alvo.queue_free()
+			som.tocar("limpar")
 			registrar("limpezas")
 			return
 		"separar":
@@ -426,6 +443,7 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 			return
 		"comida":
 			partida.estoque[_racao_de(alvo)] -= 1
+			som.tocar("comer")
 			alvo.gesto("eat", 2.5)
 			alvo.comeu_especial = alvo.comeu_especial or alvo.hospede.especial == "dieta"
 			registrar("refeicoes")
@@ -440,12 +458,14 @@ func dar_petisco(p: Pet) -> void:
 	p.ganhou_petisco = true
 	p.mudar_satisfacao(Regras.GANHO.petisco)
 	_agradar(p, Regras.GANHO.petisco)
+	som.voz_do_pet(p)
 	registrar("petiscos")
 
 
 func _agradar(p: Pet, ganho: float) -> void:
 	if p._resta_gesto <= 0.0:
 		p.gesto("positive", 1.2)
+	som.tocar("feliz")
 	flutuou.emit(p.position, "+%d" % roundi(ganho), true)
 
 

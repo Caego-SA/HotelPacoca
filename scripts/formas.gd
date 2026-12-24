@@ -112,3 +112,114 @@ static func animar(animacoes: AnimationPlayer, nome: String, velocidade := 1.0) 
 	animacoes.speed_scale = velocidade
 	if animacoes.current_animation != nome:
 		animacoes.play(nome, 0.15)
+
+
+## Chão com textura que se repete a cada `ladrilho` metros.
+static func piso(pai: Node3D, textura: String, area: Rect2, altura: float, ladrilho: float) -> MeshInstance3D:
+	var m := PlaneMesh.new()
+	m.size = area.size
+	var meio := area.get_center()
+	var n := peca(pai, m, Vector3(meio.x, altura, meio.y), Color.WHITE)
+	n.material_override = _revestimento(textura, area.size / ladrilho)
+	return n
+
+
+static func _revestimento(textura: String, vezes: Vector2) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://arte/pisos/%s.png" % textura)
+	m.uv1_scale = Vector3(vezes.x, vezes.y, 1)
+	m.roughness = 0.95
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return m
+
+
+## Água de telhado: um plano inclinado, com a beirada mais baixa virada para +z.
+static func telhado(pai: Node3D, tamanho: Vector2, posicao: Vector3, inclinacao: float) -> MeshInstance3D:
+	var m := BoxMesh.new()
+	m.size = Vector3(tamanho.x, 0.12, tamanho.y)
+	var n := peca(pai, m, posicao, Color("c9603f"))
+	var face := PlaneMesh.new()
+	face.size = tamanho
+	var telhas := peca(n, face, Vector3(0, 0.065, 0), Color.WHITE)
+	telhas.material_override = _revestimento("telha", tamanho / 1.2)
+	n.rotation_degrees.x = inclinacao
+	return n
+
+
+## Junta as peças paradas em uma malha só (mais uma por textura), para a placa de vídeo
+## receber poucos comandos por quadro. `fora` lista os nós que ainda mudam.
+static func fundir(raiz: Node3D, fora: Array[Node3D] = []) -> void:
+	var grupos := {}
+	var pilha: Array[Node] = raiz.get_children()
+	var usados: Array[Node] = []
+	while not pilha.is_empty():
+		var n: Node = pilha.pop_back()
+		if n in fora or n is Label3D or n is AnimationPlayer:
+			continue
+		pilha.append_array(n.get_children())
+		if not (n is MeshInstance3D):
+			continue
+		var t := Transform3D.IDENTITY
+		var p: Node3D = n
+		while p != raiz:
+			t = p.transform * t
+			p = p.get_parent()
+		for i in n.mesh.get_surface_count():
+			var m: StandardMaterial3D = n.material_override if n.material_override != null else n.mesh.surface_get_material(i)
+			var chave: Variant = m if m.albedo_texture != null else null
+			if not grupos.has(chave):
+				grupos[chave] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "i": PackedInt32Array()}
+			_somar(grupos[chave], n.mesh.surface_get_arrays(i), t, m.albedo_color)
+		usados.append(n)
+	for n: MeshInstance3D in usados:
+		n.mesh = null
+	for chave: Variant in grupos:
+		var g: Dictionary = grupos[chave]
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = g.v
+		a[Mesh.ARRAY_NORMAL] = g.n
+		a[Mesh.ARRAY_COLOR] = g.c
+		a[Mesh.ARRAY_INDEX] = g.i
+		if chave != null:
+			a[Mesh.ARRAY_TEX_UV] = g.u
+		var malha := ArrayMesh.new()
+		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		var junto := MeshInstance3D.new()
+		junto.mesh = malha
+		junto.material_override = chave if chave != null else _material_por_vertice()
+		raiz.add_child(junto)
+
+
+static func _somar(g: Dictionary, a: Array, t: Transform3D, cor: Color) -> void:
+	var inicio: int = g.v.size()
+	var vertices: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var cores := PackedColorArray()
+	cores.resize(vertices.size())
+	cores.fill(cor)
+	g.v.append_array(t * vertices)
+	g.n.append_array(Transform3D(t.basis.inverse().transposed(), Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+	g.c.append_array(cores)
+	var uvs := PackedVector2Array()
+	if a[Mesh.ARRAY_TEX_UV] != null:
+		uvs = a[Mesh.ARRAY_TEX_UV]
+	uvs.resize(vertices.size())
+	g.u.append_array(uvs)
+	var indices := PackedInt32Array()
+	if a[Mesh.ARRAY_INDEX] != null:
+		indices = a[Mesh.ARRAY_INDEX]
+	else:
+		indices = PackedInt32Array(range(vertices.size()))
+	for i in indices.size():
+		indices[i] += inicio
+	g.i.append_array(indices)
+
+
+static func _material_por_vertice() -> StandardMaterial3D:
+	if not _materiais.has("vertice"):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.roughness = 0.9
+		_materiais["vertice"] = m
+	return _materiais["vertice"]

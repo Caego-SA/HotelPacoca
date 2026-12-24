@@ -45,6 +45,8 @@ func _ready() -> void:
 	_montar_hud()
 	hotel.fase_mudou.connect(_trocar_tela)
 	hotel.aviso.connect(_mostrar_aviso)
+	hotel.som.mudou.connect(func() -> void:
+		_mostrar_aviso("Som ligado" if hotel.som.musica_ligada or hotel.som.efeitos_ligados else "Som desligado"))
 	_trocar_tela()
 
 
@@ -222,6 +224,7 @@ func _botao(pai: Control, texto: String, acao: Callable, ativo := true) -> Butto
 	var b := Button.new()
 	b.text = texto
 	b.disabled = not ativo
+	b.pressed.connect(func() -> void: hotel.som.tocar("clique"))
 	b.pressed.connect(acao)
 	pai.add_child(b)
 	return b
@@ -300,6 +303,7 @@ func _tela_titulo() -> void:
 	_rotulo(v, "Hotel Paçoca", 52, DESTAQUE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_rotulo(v, "Cuide de cães e gatos, mantenha a paz\ne faça o hotel crescer.", 20).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ajuda(v)
+	_botoes_som(v)
 	var salva := Partida.carregar()
 	var b: Button
 	if salva != null:
@@ -332,16 +336,36 @@ func _ajuda(pai: Control) -> void:
 		["Q", "Pegar o pet pela guia, ou deixá-lo no lugar"],
 		["R", "Dar um petisco, quando tiver"],
 		["Esc ou P", "Pausar"],
+		["M", "Ligar ou desligar o som"],
 	]:
 		_rotulo(g, par[0], 17, DESTAQUE)
 		_rotulo(g, par[1], 17)
 	_rotulo(pai, "Coleira azul: calmo. Amarela: brincalhão. Vermelha: territorial.\nCães e gatos se estranham, e um territorial se estranha com qualquer um.", 16, SUAVE)
 
 
+func _botoes_som(pai: Control) -> void:
+	var som := hotel.som
+	var l := _linha(pai)
+	var musica := _botao(l, "", som.alternar_musica)
+	var efeitos := _botao(l, "", som.alternar_efeitos)
+	for b: Button in [musica, efeitos]:
+		_esticar(b)
+		# Sem isto, o Enter depois do clique mexeria no som em vez de começar o jogo.
+		b.focus_mode = Control.FOCUS_NONE
+	var escrever := func() -> void:
+		if is_instance_valid(musica) and is_instance_valid(efeitos):
+			musica.text = "Música: " + ("ligada" if som.musica_ligada else "desligada")
+			efeitos.text = "Efeitos: " + ("ligados" if som.efeitos_ligados else "desligados")
+	escrever.call()
+	som.mudou.connect(escrever)
+	l.tree_exiting.connect(func() -> void: som.mudou.disconnect(escrever))
+
+
 func _tela_pausa() -> void:
 	var v := _janela(620)
 	_rotulo(v, "Pausa", 32)
 	_ajuda(v)
+	_botoes_som(v)
 	var b := _botao(v, "Voltar ao jogo", func() -> void:
 		hotel.pausado = false
 		_trocar_tela())
