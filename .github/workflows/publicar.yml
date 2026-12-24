@@ -53,6 +53,15 @@ jobs:
           mkdir -p construido/web
           ~/godot/godot --headless --export-release "Web"
           test -s construido/web/index.pck
+      - name: Jogar no navegador
+        env:
+          CANAL: chrome
+          NODE_PATH: ${{ runner.temp }}/navegador/node_modules
+        run: |
+          mkdir -p construido/teste
+          ~/godot/godot --headless --export-release "Web teste"
+          npm install --prefix "$RUNNER_TEMP/navegador" --no-audit --no-fund playwright@1.63.0
+          node testes/navegador.js
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:
