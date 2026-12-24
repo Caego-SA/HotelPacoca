@@ -17,6 +17,7 @@ func _rodar() -> void:
 	await _testar_consequencias()
 	await _testar_funcionarios()
 	await _testar_caminhos()
+	await _testar_corpo_acompanha()
 	_testar_eventos_e_amizade()
 	await _testar_novidades_do_dia()
 	await _testar_tres_dias()
@@ -222,6 +223,26 @@ func _testar_caminhos() -> void:
 	h.avancar(40)
 	_confere(h.sujeiras.is_empty(), "limpeza chega ao canto da área comum")
 	_confere(h.pets[0].lugar == Pet.Lugar.ESPACO, "monitor traz o pet do fundo da área comum")
+	h.free()
+	await process_frame
+
+
+## O corpo desenhado precisa ficar onde a pessoa está, sem se adiantar e voltar durante o movimento.
+func _testar_corpo_acompanha() -> void:
+	var h := _hotel()
+	h.partida.funcionarios.append("limpeza")
+	_abrir(h, [_hospede("cao")])
+	for p: Pessoa in [h.jogador, h.equipe[0]]:
+		var esqueleto: Skeleton3D = p.find_children("*", "Skeleton3D", true, false)[0]
+		var quadril := esqueleto.find_bone("Bip01")
+		for velocidade in [1.5, Regras.VELOCIDADE_FUNCIONARIO, Regras.VELOCIDADE_JOGADOR, Regras.VELOCIDADE_JOGADOR * Regras.FATOR_TENIS]:
+			var maior := 0.0
+			for i in 60:
+				p.andar(Vector3.RIGHT if i < 30 else Vector3.LEFT, velocidade, 1.0 / 30.0)
+				p._animacoes.advance(1.0 / 30.0)
+				var corpo := esqueleto.global_transform * esqueleto.get_bone_global_pose(quadril).origin
+				maior = maxf(maior, Vector2(corpo.x - p.position.x, corpo.z - p.position.z).length())
+			_confere(maior < 0.3, "o corpo acompanha a pessoa a %.1f m/s (distância %.2f)" % [velocidade, maior])
 	h.free()
 	await process_frame
 

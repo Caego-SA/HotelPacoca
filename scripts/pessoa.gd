@@ -23,7 +23,7 @@ func andar(direcao: Vector3, velocidade: float, dt: float) -> void:
 	direcao = direcao.limit_length(1.0)
 	position = hotel.mapa.corrigir(position + direcao * velocidade * dt, RAIO)
 	rotation.y = lerp_angle(rotation.y, atan2(direcao.x, direcao.z), minf(1.0, dt * 14.0))
-	Formas.animar(_animacoes, "sprint" if velocidade > 4.0 else "walk")
+	Personagens.andar(_animacoes, velocidade)
 
 
 func comecar(tipo: String, alvo: Node3D) -> void:
