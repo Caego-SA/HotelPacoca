@@ -47,6 +47,8 @@ func _ate(n: Node3D) -> float:
 
 ## O que E faz agora: {tipo, alvo, texto}, {texto, impedido} ou vazio.
 func opcao_cuidar() -> Dictionary:
+	if hotel.fase == Hotel.Fase.NOITE:
+		return _opcao_da_noite()
 	if guiando != null:
 		if guiando.servico() != "" and position.distance_to(Mapa.PONTO_CLINICA) < 1.6:
 			return _opcao(guiando.servico(), guiando)
@@ -81,6 +83,17 @@ func opcao_cuidar() -> Dictionary:
 	return melhor
 
 
+## De noite, E atende o chamado mais perto.
+func _opcao_da_noite() -> Dictionary:
+	var melhor := {}
+	var distancia := ALCANCE_PET
+	for c in hotel.abertos:
+		if _ate(c.alvo) < distancia:
+			distancia = _ate(c.alvo)
+			melhor = _opcao(c.tipo, c.alvo)
+	return melhor
+
+
 func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 	var impedido := hotel.impedimento(tipo, alvo, self)
 	if impedido != "":
@@ -97,6 +110,10 @@ func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 		"aula": texto = "Dar aula para " + alvo.hospede.nome
 		"separar": texto = "Separar os pets"
 		"carinho": texto = "Fazer carinho em " + alvo.hospede.nome
+	if Regras.CHAMADOS.has(tipo):
+		texto = Regras.CHAMADOS[tipo].acao
+		if alvo is Pet:
+			texto = texto % alvo.hospede.nome
 	if Regras.SERVICOS.has(tipo):
 		texto = Regras.SERVICOS[tipo].acao % alvo.hospede.nome
 	return {"tipo": tipo, "alvo": alvo, "texto": texto}

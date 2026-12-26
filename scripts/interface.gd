@@ -30,6 +30,8 @@ var _avisos: VBoxContainer
 ## Linhas dos objetivos: {texto, barra}.
 var _objetivos: Array[Dictionary] = []
 var _relogio_noite: Label
+var _atendidos_noite: Label
+var _dica_noite: Label
 var _nivel: Label
 var _reputacao: ProgressBar
 ## Onde cada lista da loja estava: nome -> posição.
@@ -156,11 +158,8 @@ func _painel_fixo(lugar: Control.LayoutPreset, tamanho: int) -> Label:
 
 
 func _process(_delta: float) -> void:
-	if hotel.fase == Hotel.Fase.NOITE:
-		# Das 20h às 7h, de meia em meia hora.
-		var meias := int(minf(1.0, hotel.hora_da_noite / Regras.DURACAO_NOITE) * 22.0)
-		@warning_ignore("integer_division")
-		_relogio_noite.text = "%02d:%02d" % [(20 + meias / 2) % 24, meias % 2 * 30]
+	if hotel.fase == Hotel.Fase.NOITE and not hotel.pausado:
+		_atualizar_noite()
 	if hotel.fase != Hotel.Fase.DIA:
 		return
 	var minutos := int(hotel.relogio / Regras.DURACAO_DIA * 600.0)
@@ -368,7 +367,10 @@ func _trocar_tela() -> void:
 		Hotel.Fase.RESUMO:
 			_tela_resumo()
 		Hotel.Fase.NOITE:
-			_tela_noite()
+			if hotel.pausado:
+				_tela_pausa()
+			else:
+				_tela_noite()
 
 
 func _tela_titulo() -> void:
@@ -413,7 +415,7 @@ func _ajuda(pai: Control) -> void:
 	]:
 		_rotulo(g, par[0], 17, DESTAQUE)
 		_rotulo(g, par[1], 17)
-	_rotulo(pai, "Coleira azul: calmo. Amarela: brincalhão. Vermelha: territorial.\nEspécies diferentes se estranham, e um territorial se estranha com qualquer um.\nPássaros e hamsters, que chegam mais tarde, convivem entre si.\nPets muito satisfeitos viram amigos, voltam outros dias e dão gorjetas maiores.\nAlguns cães ficam até %d dias: dormem no hotel e pagam uma diária por dia." % Regras.ESTADIA_MAXIMA, 16, SUAVE)
+	_rotulo(pai, "Coleira azul: calmo. Amarela: brincalhão. Vermelha: territorial.\nEspécies diferentes se estranham, e um territorial se estranha com qualquer um.\nPássaros e hamsters, que chegam mais tarde, convivem entre si.\nPets muito satisfeitos viram amigos, voltam outros dias e dão gorjetas maiores.\nAlguns pets ficam até %d dias: dormem no hotel e pagam uma diária por dia." % Regras.ESTADIA_MAXIMA, 16, SUAVE)
 
 
 func _botoes_som(pai: Control) -> void:
@@ -828,25 +830,59 @@ func _tela_resumo() -> void:
 	b.grab_focus.call_deferred()
 
 
-## De noite, só uma faixa embaixo: o hotel escuro fica à mostra.
+## De noite, o relógio fica no canto e a ajuda embaixo: o hotel escuro fica à mostra.
 func _tela_noite() -> void:
-	var faixa := PanelContainer.new()
-	faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	faixa.add_theme_stylebox_override("panel", _caixa(Color(0.1, 0.13, 0.25, 0.85), 16, 18))
-	_raiz.add_child(faixa)
-	faixa.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 24)
-	faixa.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	faixa.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_tela = faixa
-	var v := _coluna(faixa, 2)
+	var tela := Control.new()
+	tela.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tela.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_raiz.add_child(tela)
+	_tela = tela
+	var v := _coluna(_faixa_da_noite(tela, Control.PRESET_TOP_LEFT), 2)
+	_relogio_noite = _rotulo(v, "20:00", 32, Color("ffe08a"))
+	_rotulo(v, "Noite do dia %d" % hotel.resumo.dia, 19, CREME)
 	var dormem: Array[String] = []
 	for h in hotel.partida.hospedados:
 		dormem.append(h.nome)
-	var quem := "Nenhum hóspede dorme no hotel hoje"
-	if not dormem.is_empty():
-		quem = "%s: %s" % ["Dorme no hotel" if dormem.size() == 1 else "Dormem no hotel", ", ".join(dormem)]
-	_relogio_noite = _rotulo(v, "20:00", 34, Color("ffe08a"))
-	var linhas: Array[Label] = [_relogio_noite, _rotulo(v, "Noite do dia %d" % hotel.resumo.dia, 22, CREME), _rotulo(v, quem, 17, CREME),
-		_rotulo(v, "Aperte uma tecla ou clique para amanhecer", 14, Color("b9c4e6"))]
-	for l in linhas:
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var quem := _rotulo(v, "Dormem no hotel: " + ", ".join(dormem) if not dormem.is_empty() else "Nenhum hóspede dorme no hotel hoje", 15, CREME)
+	quem.custom_minimum_size.x = 210
+	quem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_atendidos_noite = _rotulo(v, "", 15, Color("b9c4e6"))
+	# Só o botão adianta a noite, e ele não recebe o foco: uma tecla sem querer não a encerra.
+	var b := _botao(v, "Pular para a manhã", hotel.amanhecer)
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.add_theme_font_size_override("font_size", 15)
+	var embaixo := _faixa_da_noite(tela, Control.PRESET_CENTER_BOTTOM)
+	embaixo.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	embaixo.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_dica_noite = _rotulo(embaixo, "", 19, CREME)
+	_dica_noite.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func _faixa_da_noite(tela: Control, lugar: Control.LayoutPreset) -> PanelContainer:
+	var faixa := PanelContainer.new()
+	faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	faixa.add_theme_stylebox_override("panel", _caixa(Color(0.1, 0.13, 0.25, 0.85), 14, 14))
+	tela.add_child(faixa)
+	faixa.set_anchors_and_offsets_preset(lugar, Control.PRESET_MODE_MINSIZE, 16)
+	return faixa
+
+
+func _atualizar_noite() -> void:
+	# Das 20h às 7h, de dez em dez minutos.
+	var dezenas := int(minf(1.0, hotel.hora_da_noite / Regras.DURACAO_NOITE) * 66.0)
+	@warning_ignore("integer_division")
+	_relogio_noite.text = "%02d:%02d" % [(20 + dezenas / 6) % 24, dezenas % 6 * 10]
+	_atendidos_noite.text = "Chamados atendidos: %d" % hotel.atendidos
+	var linhas: Array[String] = []
+	for c in hotel.abertos:
+		var aviso: String = Regras.CHAMADOS[c.tipo].aviso
+		linhas.append(aviso % c.nome if c.nome != "" else aviso)
+	var opcao := hotel.jogador.opcao_cuidar()
+	if hotel.jogador.ocupada():
+		linhas.append("Cuidando... andar cancela")
+	elif not opcao.is_empty():
+		linhas.append("[E] " + opcao.texto)
+	elif linhas.is_empty():
+		linhas.append("Tudo calmo. Ande com WASD ou setas e atenda quem chamar com E")
+	_dica_noite.text = "\n".join(linhas)

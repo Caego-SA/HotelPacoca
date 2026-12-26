@@ -47,6 +47,8 @@ const PONTO_BANHO := Vector3(-1, 0, 3.8)
 ## A clínica ocupa o vão entre o banho e a área comum, depois de comprada.
 const MESA := Vector3(2.45, 0, 5.6)
 const PONTO_CLINICA := Vector3(2.45, 0, 4.3)
+## De onde vêm os chamados da noite que não são de um pet.
+const ONDE_CHAMA := {"telefone": Vector3(-9.0, 0, 6.0), "torneira": BANHEIRA}
 const BALCAO := Rect2(-10.5, 5.6, 3.0, 0.8)
 ## Por onde os hóspedes entram, no vão do portal.
 const PORTA := Vector3(-6.3, 0, 6.4)

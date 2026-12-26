@@ -43,16 +43,15 @@ func hospedes() -> Array[Dictionary]:
 	var lista: Array[Dictionary] = []
 	for h in hospedados:
 		lista.append(Regras.acordar(h, semente, dia, clientes))
-	var chegam := Regras.gerar_hospedes(semente, dia, maxi(0, quantos_hospedes() - lista.size()), liberado("vip"), clientes,
-			hospedados.map(func(h: Dictionary) -> String: return h.nome))
+	var no_hotel := hospedados.map(func(h: Dictionary) -> String: return h.nome)
+	var chegam := Regras.gerar_hospedes(semente, dia, maxi(0, quantos_hospedes() - lista.size()), liberado("vip"), clientes, no_hotel)
 	var vagas := floori(espacos * Regras.PARTE_ESTADIAS) - lista.size()
 	for h in chegam:
 		if h.dias > 1:
 			vagas -= 1
 			if vagas < 0:
 				h.dias = 1
-	# Depois das vagas: a troca não muda a estadia dos outros.
-	Regras.trazer_especies_novas(chegam, semente, dia, itens, clientes)
+	Regras.trazer_especies_novas(chegam, semente, dia, itens, clientes, no_hotel)
 	lista.append_array(chegam)
 	Regras.casos_da_clinica(lista, semente, dia, itens, clientes)
 	Regras.aulas_do_dia(lista, semente, dia, itens, clientes)

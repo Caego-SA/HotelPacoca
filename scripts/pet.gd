@@ -39,6 +39,8 @@ var pausa_carinho := 0.0
 var vaga := Vector3.ZERO
 ## De noite, dorme mesmo se o dia não foi bom.
 var dormindo := false
+## O chamado que o acordou durante a noite, ou "".
+var chamado := ""
 ## Multiplica as perdas; as caminhas macias o reduzem.
 var conforto := 1.0
 ## O que vai fazer no próprio espaço, em ordem: {tipo: "comer" ou "banheiro", resta}.
@@ -290,7 +292,9 @@ func gesto(nome: String, duracao: float) -> void:
 
 func _escolher_animacao(andando: bool) -> void:
 	var antes := _animacoes.current_animation
-	if dormindo:
+	if chamado != "":
+		Formas.animar(_animacoes, "scared" if chamado == "pesadelo" else "idle")
+	elif dormindo:
 		Formas.animar(_animacoes, "sleep")
 	elif rival != null:
 		Formas.animar(_animacoes, "scared")
