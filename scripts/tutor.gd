@@ -2,7 +2,7 @@ class_name Tutor
 extends Node3D
 ## Quem traz o pet: entra com ele, espera um instante na recepção e vai embora. Só enfeita.
 
-const MODELOS := ["male_adult_04", "female_adult_02", "male_adult_01", "female_adult_05", "business_male_01", "female_adult_08"]
+const MODELOS := ["male_adult_04", "female_adult_02", "female_adult_05", "business_male_01", "female_adult_08"]
 const FORA := Vector3(-6.3, 0, 13)
 const DENTRO := Vector3(-6.3, 0, 4.6)
 const VELOCIDADE := 3.0

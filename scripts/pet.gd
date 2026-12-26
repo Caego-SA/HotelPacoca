@@ -15,6 +15,11 @@ var guia: Pessoa = null
 var tempo := 0.0
 var tomando_banho := false
 var na_mesa := false
+## Parte do percurso da escola já feita, de 0 a 1, ou -1 fora da aula.
+var treino := -1.0
+var aulas_hoje := 0
+## Onde está brincando, em Mapa.AREAS.
+var area := 0
 ## Segundos passados na área comum com um pet doente.
 var exposicao := 0.0
 var vacinado_hoje := false
@@ -82,6 +87,15 @@ func servico() -> String:
 	return ""
 
 
+func treinando() -> bool:
+	return treino >= 0.0
+
+
+## Aulas já feitas, contando as de hoje.
+func aulas() -> int:
+	return mini(Regras.TRUQUES.size(), hospede.get("aulas", 0) + aulas_hoje)
+
+
 func tudo_feito() -> bool:
 	return hospede.pedidos.all(func(p: Dictionary) -> bool: return p.estado == "feito")
 
@@ -125,11 +139,11 @@ func passar_tempo(dt: float, incomodos: float) -> void:
 
 
 func aceita_carinho() -> bool:
-	return carinhos < Regras.CARINHOS_POR_DIA and pausa_carinho <= 0.0 and rival == null and not tomando_banho and not na_mesa
+	return carinhos < Regras.CARINHOS_POR_DIA and pausa_carinho <= 0.0 and rival == null and not tomando_banho and not na_mesa and not treinando()
 
 
 func vai_sujar() -> bool:
-	if tomando_banho or na_mesa or not afazeres.is_empty() or _sujeiras.is_empty() or tempo < _sujeiras[0]:
+	if tomando_banho or na_mesa or treinando() or not afazeres.is_empty() or _sujeiras.is_empty() or tempo < _sujeiras[0]:
 		return false
 	_sujeiras.pop_front()
 	return true
@@ -197,11 +211,13 @@ func mover(dt: float) -> void:
 		position = Mapa.BANHEIRA + Vector3(0, 0.45, 0)
 	elif na_mesa:
 		position = Mapa.MESA + Vector3(0, 0.82, 0)
+	elif treinando():
+		position = Mapa.no_percurso(treino)
 	elif guia != null:
 		var d := guia.position - position
 		d.y = 0
 		if d.length() > 1.0:
-			var mira := Mapa.pelo_portao(position, guia.position)
+			var mira := Mapa.pela_passagem(position, Mapa.pelo_portao(position, guia.position))
 			position = position.move_toward(Vector3(mira.x, position.y, mira.z), (d.length() - 1.0) * minf(1.0, dt * 10.0))
 		position.y = 0
 	elif lugar == Lugar.RECEPCAO:
@@ -215,8 +231,8 @@ func mover(dt: float) -> void:
 				position = position.move_toward(rival.position, dt * 2.0)
 			_virar(ate)
 		else:
-			if position.distance_to(_destino) < 0.2 or not Mapa.na_area(_destino):
-				var a := Mapa.AREA.grow(-0.8)
+			if position.distance_to(_destino) < 0.2 or Mapa.area_em(_destino) != area:
+				var a := Mapa.AREAS[area].grow(-0.8)
 				_destino = Vector3(randf_range(a.position.x, a.end.x), 0, randf_range(a.position.y, a.end.y))
 			position = position.move_toward(_destino, dt * (2.4 if brincando > 0.0 else 0.8))
 	var andou := position - antes
@@ -226,6 +242,9 @@ func mover(dt: float) -> void:
 		_virar(andou)
 	elif lugar == Lugar.ESPACO:
 		_virar(Mapa.OLHAR[_canto()])  # Na cama, descansa de frente para a câmera.
+	# Nos saltos e na rampa, o corpo acompanha a subida e a descida.
+	var inclina := -atan2(position.y - antes.y, andou.length()) if treinando() and andando else 0.0
+	rotation.x = lerp_angle(rotation.x, inclina, 0.25)
 	_resta_gesto -= dt
 	_escolher_animacao(andando)
 
@@ -248,7 +267,7 @@ func _escolher_animacao(andando: bool) -> void:
 	elif na_mesa:
 		Formas.animar(_animacoes, "idle")
 	elif andando:
-		Formas.animar(_animacoes, "run" if guia != null or brincando > 0.0 else "walk")
+		Formas.animar(_animacoes, "run" if treinando() or guia != null or brincando > 0.0 else "walk")
 	elif lugar == Lugar.ESPACO and afazeres.is_empty() and satisfacao >= 80.0 and pendentes().is_empty():
 		Formas.animar(_animacoes, "sleep")
 	else:

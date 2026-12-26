@@ -3,7 +3,7 @@ extends Control
 ## Desenha, sobre o mundo, os pedidos e a satisfação de cada pet e o progresso dos cuidados.
 
 const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brincar": Color("4f9d69"), "remedio": Color("d6392f"),
-	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "emergencia": Color("d6392f")}
+	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "emergencia": Color("d6392f"), "aula": Color("5c62c4")}
 const TINTA := Color("5b3a21")
 
 var hotel: Hotel
@@ -101,6 +101,12 @@ static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 			em.draw_line(c - d * 9.0 - lado * 3.5, c - d * 9.0 + lado * 3.5, b, 2.0, true)
 			em.draw_line(c - d * 4.5, c + d * 4.0, b, 6.0, true)
 			em.draw_line(c + d * 4.0, c + d * 10.0, b, 1.6, true)
+		"aula":
+			# Chapéu de formatura: a aba, a copa e o pingente.
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-5, -1), c + Vector2(5, -1), c + Vector2(5, 5), c + Vector2(0, 7), c + Vector2(-5, 5)]), b)
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -8), c + Vector2(10, -3), c + Vector2(0, 2), c + Vector2(-10, -3)]), b)
+			em.draw_polyline(PackedVector2Array([c + Vector2(-10, -3), c + Vector2(0, 2), c + Vector2(10, -3)]), COR_PEDIDO.aula, 1.2, true)
+			em.draw_line(c + Vector2(9, -3), c + Vector2(9, 5), b, 1.6, true)
 		"tratamento", "emergencia":
 			# Curativo inclinado.
 			var d := Vector2(1, -1).normalized()

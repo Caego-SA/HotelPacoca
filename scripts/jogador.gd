@@ -50,6 +50,8 @@ func opcao_cuidar() -> Dictionary:
 	if guiando != null:
 		if guiando.servico() != "" and position.distance_to(Mapa.PONTO_CLINICA) < 1.6:
 			return _opcao(guiando.servico(), guiando)
+		if guiando.pendente("aula") and position.distance_to(Mapa.PONTO_AULA) < 2.0:
+			return _opcao("aula", guiando)
 		if guiando.pendente("banho") and position.distance_to(Mapa.PONTO_BANHO) < 2.0:
 			return _opcao("banho", guiando)
 		if guiando.pendente("remedio"):
@@ -91,6 +93,7 @@ func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 		"comida": texto = "Dar comida para " + alvo.hospede.nome
 		"remedio": texto = "Dar remédio para " + alvo.hospede.nome
 		"banho": texto = "Dar banho em " + alvo.hospede.nome
+		"aula": texto = "Dar aula para " + alvo.hospede.nome
 		"separar": texto = "Separar os pets"
 		"carinho": texto = "Fazer carinho em " + alvo.hospede.nome
 	if Regras.SERVICOS.has(tipo):
@@ -104,11 +107,17 @@ func opcao_guia() -> Dictionary:
 		var i := Mapa.espaco_em(position)
 		if i >= 0 and hotel.espaco_livre(i, guiando):
 			return {"acao": "espaco", "espaco": i, "texto": "Deixar no espaço %d" % (i + 1)}
-		if Mapa.na_area(position):
-			if hotel.pets_na_area().size() >= hotel.limite_area():
-				return {"texto": "Área comum cheia (máximo %d)" % hotel.limite_area(), "impedido": true}
-			return {"acao": "area", "texto": "Soltar para brincar"}
-		return {"texto": "Leve a um espaço livre ou à área comum" if guiando.servico() == "" else "Leve %s à clínica" % guiando.hospede.nome, "impedido": true}
+		var area := Mapa.area_em(position)
+		if area in hotel.areas():
+			if hotel.pets_na_area(area).size() >= hotel.limite_area():
+				return {"texto": "%s (máximo %d)" % ["Área comum cheia" if area == 0 else "Parque cheio", hotel.limite_area()], "impedido": true}
+			return {"acao": "area", "area": area, "texto": "Soltar para brincar"}
+		var onde := "Leve a um espaço livre ou à área comum"
+		if guiando.servico() != "":
+			onde = "Leve %s à clínica" % guiando.hospede.nome
+		elif guiando.pendente("aula"):
+			onde = "Leve %s à escola de adestramento" % guiando.hospede.nome
+		return {"texto": onde, "impedido": true}
 	var p := pet_perto()
 	if p != null and p.guia == null:
 		return {"acao": "guiar", "pet": p, "texto": "Guiar " + p.hospede.nome}
@@ -131,7 +140,7 @@ func apertar_guia() -> void:
 	var o := opcao_guia()
 	match o.get("acao", ""):
 		"espaco": hotel.deixar_no_espaco(self, o.espaco)
-		"area": hotel.soltar_na_area(self)
+		"area": hotel.soltar_na_area(self, o.area)
 		"guiar": hotel.guiar(self, o.pet)
 
 

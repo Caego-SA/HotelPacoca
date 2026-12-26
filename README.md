@@ -11,12 +11,19 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 | Tecla | Ação |
 | --- | --- |
 | WASD ou setas | Andar |
-| E ou espaço | Cuidar: comida, banho, remédio, clínica, limpeza, separar, carinho |
+| E ou espaço | Cuidar: comida, banho, remédio, clínica, aula, limpeza, separar, carinho |
 | Q | Pegar o pet pela guia, ou deixá-lo no lugar |
 | R | Dar um petisco, depois de liberado |
 | F | Encerrar o dia, quando tudo estiver pronto |
 | Esc ou P | Pausar |
 | M | Ligar ou desligar o som |
+
+## Expansão
+
+A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem na parede leste, dá mais uma vaga de funcionário e recebe dois anexos:
+
+- **Escola de adestramento (nível 9):** os pets pedem aulas, dadas por você ou pelo adestrador (nível 10). Cada aula ensina um truque, e a terceira forma o pet, que não se estranha com mais ninguém.
+- **Parque dos pets (nível 12):** um segundo lugar para brincar, longe da área comum.
 
 ## Depois do nível 10
 
