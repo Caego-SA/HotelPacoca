@@ -7,6 +7,7 @@ const SUAVE := Color("8c6b4f")
 const CREME := Color("fff6e6")
 const DESTAQUE := Color("c4562f")
 const NOME_SUPRIMENTO := {"racao": "Ração", "racao_especial": "Ração especial", "xampu": "Xampu", "petisco": "Petisco",
+	"sementes": "Sementes",
 	"vacina": "Vacina", "kit": "Kit de tratamento"}
 const NOME_SERVICO := {"vacina": "Vacinas", "tratamento": "Tratamentos", "emergencia": "Emergências"}
 ## Altura das três colunas da preparação: com o desafio do dia, a tela ainda cabe em 720.
@@ -373,7 +374,7 @@ func _trocar_tela() -> void:
 func _tela_titulo() -> void:
 	var v := _janela(620)
 	_rotulo(v, "Hotel Paçoca", 52, DESTAQUE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_rotulo(v, "Cuide de cães e gatos, mantenha a paz\ne faça o hotel crescer.", 20).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rotulo(v, "Cuide dos hóspedes, mantenha a paz\ne faça o hotel crescer.", 20).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ajuda(v)
 	_botoes_som(v)
 	var salva := Partida.carregar()
@@ -412,7 +413,7 @@ func _ajuda(pai: Control) -> void:
 	]:
 		_rotulo(g, par[0], 17, DESTAQUE)
 		_rotulo(g, par[1], 17)
-	_rotulo(pai, "Coleira azul: calmo. Amarela: brincalhão. Vermelha: territorial.\nCães e gatos se estranham, e um territorial se estranha com qualquer um.\nPets muito satisfeitos viram amigos, voltam outros dias e dão gorjetas maiores.\nAlguns cães ficam até %d dias: dormem no hotel e pagam uma diária por dia." % Regras.ESTADIA_MAXIMA, 16, SUAVE)
+	_rotulo(pai, "Coleira azul: calmo. Amarela: brincalhão. Vermelha: territorial.\nEspécies diferentes se estranham, e um territorial se estranha com qualquer um.\nPássaros e hamsters, que chegam mais tarde, convivem entre si.\nPets muito satisfeitos viram amigos, voltam outros dias e dão gorjetas maiores.\nAlguns cães ficam até %d dias: dormem no hotel e pagam uma diária por dia." % Regras.ESTADIA_MAXIMA, 16, SUAVE)
 
 
 func _botoes_som(pai: Control) -> void:
@@ -457,7 +458,7 @@ func _tela_preparar() -> void:
 	var v := _janela(1180)
 	var topo := _linha(v, 24)
 	_esticar(_rotulo(topo, "Dia %d: preparar o hotel" % j.dia, 30))
-	_botao(topo, "Álbum de hóspedes: %d de %d" % [j.clientes.size(), Regras.NOMES.size()], _abrir_album)
+	_botao(topo, "Álbum de hóspedes: %d de %d" % [j.clientes.size(), Regras.nomes_do_album(j.itens).size()], _abrir_album)
 	_rotulo(topo, "%d moedas" % j.moedas, 30, DESTAQUE)
 	var hoje: Dictionary = Regras.EVENTOS[j.evento()]
 	var faixa := PanelContainer.new()
@@ -618,8 +619,12 @@ func _abrir_album() -> void:
 	g.columns = 6
 	g.add_theme_constant_override("h_separation", 8)
 	g.add_theme_constant_override("v_separation", 8)
-	v.add_child(g)
-	for nome in Regras.NOMES:
+	var nomes := Regras.nomes_do_album(j.itens)
+	if nomes.size() > Regras.NOMES.size():
+		_rolo(v, "album", 380, 0).add_child(g)
+	else:
+		v.add_child(g)
+	for nome: String in nomes:
 		var c: Dictionary = j.clientes.get(nome, {})
 		var cartao := PanelContainer.new()
 		cartao.custom_minimum_size = Vector2(182, 66)

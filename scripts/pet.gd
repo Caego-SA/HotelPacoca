@@ -5,6 +5,8 @@ extends Node3D
 enum Lugar { RECEPCAO, ESPACO, GUIADO, AREA }
 
 const COLEIRAS := {"calmo": "3f8fd2", "brincalhao": "f2c14e", "territorial": "d6392f"}
+const ALTURA_VOO := 0.75
+const RAIO_BOLA := 0.36
 
 var hospede: Dictionary
 var satisfacao := Regras.SATISFACAO_INICIAL
@@ -44,6 +46,8 @@ var afazeres: Array[Dictionary] = []
 var _sujeiras: Array = []
 var _destino := Vector3.ZERO
 var _corpo: Node3D
+## A bolinha em que o hamster passeia fora do espaço, ou null.
+var _bola: Node3D
 var _animacoes: AnimationPlayer
 ## Animação curta que passa na frente das outras, e quanto falta dela.
 var _gesto := ""
@@ -207,6 +211,31 @@ func fechar_conta() -> Array[String]:
 	return faltas
 
 
+## Altura do corpo acima do lugar do pet: o pássaro voa ao andar e descansa no poleiro.
+func _altura(andando: bool) -> float:
+	match hospede.especie:
+		"passaro":
+			if tomando_banho or na_mesa:
+				return 0.0
+			if lugar == Lugar.ESPACO and _canto() == "cama" and _chegou():
+				return Mapa.POLEIRO
+			return ALTURA_VOO if andando else 0.0
+		"hamster":
+			return 0.05 if _bola.visible else 0.0
+	return 0.0
+
+
+## Onde fica a barra de satisfação, acima da cabeça.
+func topo() -> float:
+	return 1.25 if _corpo == null or not Regras.ESPECIES_NOVAS.has(hospede.especie) else 0.95 + _corpo.position.y
+
+
+func _rolar_bola(andou: Vector3) -> void:
+	_bola.visible = not na_mesa and not tomando_banho and (lugar != Lugar.ESPACO or position.z > Mapa.GRADE)
+	if andou.length() > 0.0001:
+		_bola.global_rotate(Vector3.UP.cross(andou).normalized(), andou.length() / RAIO_BOLA)
+
+
 func mover(dt: float) -> void:
 	var antes := position
 	if tomando_banho:
@@ -247,6 +276,9 @@ func mover(dt: float) -> void:
 	# Nos saltos e na rampa, o corpo acompanha a subida e a descida.
 	var inclina := -atan2(position.y - antes.y, andou.length()) if treinando() and andando else 0.0
 	rotation.x = lerp_angle(rotation.x, inclina, 0.25)
+	if _bola != null:
+		_rolar_bola(andou)
+	_corpo.position.y = move_toward(_corpo.position.y, _altura(andando), dt * 2.5)
 	_resta_gesto -= dt
 	_escolher_animacao(andando)
 
@@ -289,3 +321,21 @@ func _ready() -> void:
 	add_child(_corpo)
 	_animacoes = Personagens.pet(_corpo, hospede.especie, hospede.pelo)
 	Personagens.enfeitar(_corpo, hospede.especie, Color(COLEIRAS[hospede.temperamento]), hospede.vip)
+	if hospede.especie == "hamster":
+		_montar_bola()
+
+
+## Transparente, com duas faixas na cor do temperamento, que mostram o giro.
+func _montar_bola() -> void:
+	_bola = Node3D.new()
+	_bola.position.y = RAIO_BOLA
+	add_child(_bola)
+	var vidro := Formas.esfera(_bola, RAIO_BOLA, Vector3.ZERO, Color(0.8, 0.93, 1.0, 0.28))
+	vidro.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for giro in [0, 90]:
+		var aro := TorusMesh.new()
+		aro.inner_radius = RAIO_BOLA - 0.02
+		aro.outer_radius = RAIO_BOLA + 0.015
+		aro.rings = 14
+		aro.ring_segments = 4
+		Formas.peca(_bola, aro, Vector3.ZERO, Color(COLEIRAS[hospede.temperamento])).rotation_degrees.x = giro

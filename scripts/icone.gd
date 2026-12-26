@@ -5,6 +5,7 @@ extends Control
 const CORES := {
 	"moeda": Color("e0a526"), "racao": Color("e58a2b"), "racao_especial": Color("9a6fc0"),
 	"xampu": Color("3f8fd2"), "petisco": Color("b0713f"),
+	"sementes": Color("7f9c3a"),
 	"vacina": Color("2a9d9a"), "kit": Color("b0508f"),
 }
 const FIGURAS := {"racao": "comida", "racao_especial": "comida", "xampu": "banho", "vacina": "vacina", "kit": "tratamento"}
@@ -32,5 +33,8 @@ func _draw() -> void:
 			draw_line(c + Vector2(-4, 3), c + Vector2(4, -3), Color.WHITE, 4.0, true)
 			for p in [Vector2(-6, 2), Vector2(-4, 5.5), Vector2(6, -2), Vector2(4, -5.5)]:
 				draw_circle(c + p, 2.8, Color.WHITE, true, -1, true)
+		"sementes":
+			for p in [Vector2(-4.5, 3), Vector2(4.5, 3), Vector2(0, -4)]:
+				draw_colored_polygon(PackedVector2Array([c + p + Vector2(0, -5), c + p + Vector2(3, 0.5), c + p + Vector2(0, 4), c + p + Vector2(-3, 0.5)]), Color.WHITE)
 		_:
 			Baloes.icone(self, FIGURAS[tipo], c)

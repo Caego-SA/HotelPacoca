@@ -54,7 +54,7 @@ func _desenhar_sono(p: Pet) -> void:
 
 
 func _desenhar_pet(p: Pet) -> void:
-	var c := _na_tela(p, 1.25)
+	var c := _na_tela(p, p.topo())
 	var barra := Rect2(c - Vector2(24, 4), Vector2(48, 8))
 	draw_rect(barra.grow(2), Color.WHITE)
 	draw_rect(barra, Color("e6d9c4"))

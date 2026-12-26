@@ -146,5 +146,20 @@ def musica():
     subprocess.run(["rm", PASTA + "musica.wav"], check=True)
 
 
-efeitos()
-musica()
+def pequenos():
+    """Pássaros e hamsters. Fica por último para não mudar o sorteio dos outros sons."""
+    def assobio(freqs, s):
+        f = np.interp(np.linspace(0, 1, int(TAXA * s)), np.linspace(0, 1, len(freqs)), freqs)
+        fase = 2 * np.pi * np.cumsum(f) / TAXA
+        return (np.sin(fase) + 0.18 * np.sin(2 * fase)) * envelope(len(f), 0.012, s * 0.55)
+
+    salvar("piado", juntar([(0, assobio([2500, 3300, 2900], 0.11)), (0.14, assobio([2600, 3500, 3000], 0.11)), (0.3, assobio([3100, 2700, 3400, 2500], 0.26))]), 0.4)
+    salvar("piado_bravo", juntar([(i * 0.12, assobio([3300, 2300, 2000], 0.1) + 0.25 * ruido(0.1, 3200, 900) * envelope(int(TAXA * 0.1), 0.01, 0.06)) for i in range(4)]), 0.42)
+    salvar("guincho", juntar([(0, assobio([1500, 2100, 1900], 0.08)), (0.12, assobio([1600, 2300, 1800], 0.1))]), 0.35)
+    salvar("guincho_bravo", juntar([(i * 0.09, assobio([2400, 1900, 1500], 0.08)) for i in range(5)]), 0.38)
+
+
+if __name__ == "__main__":
+    efeitos()
+    musica()
+    pequenos()

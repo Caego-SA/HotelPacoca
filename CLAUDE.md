@@ -1,6 +1,6 @@
 # Hotel Paçoca
 
-Jogo 3D de navegador, em Godot 4.8 e GDScript, sobre cuidar de um hotel para cães e gatos. O [README](README.md) explica os controles e o que há em cada arquivo.
+Jogo 3D de navegador, em Godot 4.8 e GDScript, sobre cuidar de um hotel para cães, gatos, pássaros e hamsters. O [README](README.md) explica os controles e o que há em cada arquivo.
 
 ## Regras do projeto
 

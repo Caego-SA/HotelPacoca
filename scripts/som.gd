@@ -7,6 +7,11 @@ const VOZES := 8
 const VOLUME_MUSICA := -15.0
 ## Efeitos que se repetem muito não tocam de novo antes deste intervalo.
 const INTERVALO := 0.12
+## Voz do pet, e como ela fica quando ele está bravo.
+const VOZ_DO_PET := {
+	"cao": ["latido", "rosnado"], "gato": ["miado", "bufo"],
+	"passaro": ["piado", "piado_bravo"], "hamster": ["guincho", "guincho_bravo"],
+}
 
 signal mudou
 
@@ -68,11 +73,8 @@ func tocar(nome: String, tom := 1.0, volume := -6.0) -> void:
 			return
 
 
-## Voz do pet: latido ou miado; bravo, rosna ou bufa.
 func voz_do_pet(p: Pet, bravo := false) -> void:
-	var cao: bool = p.hospede.especie == "cao"
-	var nome := ("rosnado" if cao else "bufo") if bravo else ("latido" if cao else "miado")
-	tocar(nome, 0.85 + 0.08 * p.hospede.pelo)
+	tocar(VOZ_DO_PET[p.hospede.especie][1 if bravo else 0], 0.85 + 0.08 * p.hospede.pelo)
 
 
 func agua(correndo: bool) -> void:

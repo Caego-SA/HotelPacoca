@@ -7,7 +7,7 @@ const ARQUIVO := "user://partida.json"
 var semente := 0
 var dia := 1
 var moedas := Regras.MOEDAS_INICIAIS
-var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0, "vacina": 0, "kit": 0}
+var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0, "sementes": 0, "vacina": 0, "kit": 0}
 var espacos := Regras.ESPACOS_INICIAIS
 ## Índice do espaço à esquerda de cada divisória.
 var divisorias: Array[int] = []
@@ -51,6 +51,8 @@ func hospedes() -> Array[Dictionary]:
 			vagas -= 1
 			if vagas < 0:
 				h.dias = 1
+	# Depois das vagas: a troca não muda a estadia dos outros.
+	Regras.trazer_especies_novas(chegam, semente, dia, itens, clientes)
 	lista.append_array(chegam)
 	Regras.casos_da_clinica(lista, semente, dia, itens, clientes)
 	Regras.aulas_do_dia(lista, semente, dia, itens, clientes)
@@ -149,8 +151,8 @@ func necessidade() -> Dictionary:
 	for tipo in estoque:
 		n[tipo] = 0
 	for h in hospedes():
-		n["racao_especial" if h.especial == "dieta" else "racao"] += 2
-		n.xampu += 1
+		n[Regras.racao_de(h)] += 2
+		n.xampu += 1 if Regras.pede(h, "banho") else 0
 		for servico in Regras.SERVICOS:
 			if Regras.pede(h, servico):
 				n[Regras.SERVICOS[servico].suprimento] += 1
@@ -171,9 +173,9 @@ func preco_suprimento(tipo: String) -> int:
 	return ceili(preco / 2.0) if evento() == "feira" else preco
 
 
-## Os suprimentos da clínica só aparecem depois da compra que os usa.
+## Alguns suprimentos só aparecem depois da compra que os usa.
 func vende(tipo: String) -> bool:
-	return liberado(tipo) and (not Regras.SUPRIMENTO_EXIGE.has(tipo) or Regras.SUPRIMENTO_EXIGE[tipo] in itens)
+	return liberado(tipo) and (not Regras.SUPRIMENTO_EXIGE.has(tipo) or Regras.SUPRIMENTO_EXIGE[tipo].any(func(id: String) -> bool: return id in itens))
 
 
 func comprar_suprimento(tipo: String, quantidade: int) -> bool:

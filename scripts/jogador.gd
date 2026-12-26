@@ -89,7 +89,8 @@ func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 	match tipo:
 		"limpar":
 			if alvo.has_meta("banheiro"):
-				texto = "Limpar a caixinha de areia" if alvo.get_meta("especie") == "gato" else "Trocar o tapete higiênico"
+				texto = {"gato": "Limpar a caixinha de areia", "cao": "Trocar o tapete higiênico",
+					"passaro": "Trocar a areia da bandeja", "hamster": "Trocar a serragem"}[alvo.get_meta("especie")]
 		"comida": texto = "Dar comida para " + alvo.hospede.nome
 		"remedio": texto = "Dar remédio para " + alvo.hospede.nome
 		"banho": texto = "Dar banho em " + alvo.hospede.nome
