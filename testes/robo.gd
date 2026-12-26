@@ -173,11 +173,16 @@ func _entrada(i: int) -> Vector3:
 	return Vector3(Mapa.centro_espaco(i).x, 0, Mapa.CORREDOR - 0.3)
 
 
-## Cães pela esquerda, gatos pela direita.
+## Cães pela esquerda, gatos pela direita. Pássaros e hamsters, longe dos dois se der.
 func _escolher_espaco(p: Pet) -> int:
 	var ordem := range(hotel.partida.espacos)
 	if p.hospede.especie == "gato":
 		ordem.reverse()
+	elif p.hospede.especie != "cao":
+		for i in ordem:
+			if hotel.espaco_livre(i, p) and hotel.pets.all(func(q: Pet) -> bool:
+					return absi(q.espaco - i) != 1 or q.espaco < 0 or not Regras.especies_se_estranham(q.hospede.especie, p.hospede.especie)):
+				return i
 	for i in ordem:
 		if hotel.espaco_livre(i, p):
 			return i

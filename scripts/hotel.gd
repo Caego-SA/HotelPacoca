@@ -361,7 +361,7 @@ func vizinho_incomoda(p: Pet) -> bool:
 		return false
 	for q in pets:
 		if q.lugar == Pet.Lugar.ESPACO and absi(q.espaco - p.espaco) == 1 \
-				and q.hospede.especie != p.hospede.especie \
+				and Regras.especies_se_estranham(p.hospede.especie, q.hospede.especie) \
 				and not mini(p.espaco, q.espaco) in partida.divisorias:
 			return true
 	return false
@@ -380,7 +380,10 @@ func _usar_banheiro(p: Pet) -> void:
 	s.set_meta("banheiro", p.espaco)
 	s.set_meta("especie", p.hospede.especie)
 	s.position = Mapa.ponto_do_espaco(p.espaco, Mapa.BANHEIRO)
-	if p.hospede.especie == "gato":
+	if Regras.ESPECIES_NOVAS.has(p.hospede.especie):
+		for g: Vector2 in [Vector2(-0.14, -0.1), Vector2(0.1, -0.16), Vector2(0.04, 0.08), Vector2(-0.08, 0.18), Vector2(0.17, 0.14)]:
+			Formas.esfera(s, 0.05, Vector3(g.x, 0.12, g.y), Color("f7f3ea") if p.hospede.especie == "passaro" else Color("4d3324"), Vector3(1, 0.7, 1))
+	elif p.hospede.especie == "gato":
 		for g: Vector2 in [Vector2(-0.12, -0.15), Vector2(0.12, 0.05), Vector2(-0.05, 0.25)]:
 			Formas.esfera(s, 0.11, Vector3(g.x, 0.15, g.y), Color("6b4226"), Vector3(1, 0.7, 1))
 	else:
@@ -405,6 +408,8 @@ func _sujar(p: Pet) -> void:
 		Formas.esfera(s, 0.17, Vector3(0, 0.1, 0), Color("6b4226"), Vector3(1, 0.7, 1))
 		Formas.esfera(s, 0.12, Vector3(0, 0.23, 0), Color("6b4226"), Vector3(1, 0.7, 1))
 		Formas.esfera(s, 0.06, Vector3(0, 0.32, 0), Color("6b4226"))
+	if Regras.ESPECIES_NOVAS.has(p.hospede.especie):
+		s.scale = Vector3(0.6, 0.8, 0.6)
 	sujeiras.append(s)
 	add_child(s)
 
@@ -562,10 +567,6 @@ func duracao(tipo: String) -> float:
 	return d * 0.5 if ajuda in partida.itens else d
 
 
-func _racao_de(p: Pet) -> String:
-	return "racao_especial" if p.hospede.especial == "dieta" else "racao"
-
-
 ## Por que o cuidado não pode acontecer agora, ou "" se pode.
 func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
 	match tipo:
@@ -581,8 +582,9 @@ func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
 		"comida":
 			if alvo.lugar != Pet.Lugar.ESPACO:
 				return "%s só come no próprio espaço" % alvo.hospede.nome
-			if partida.estoque[_racao_de(alvo)] <= 0:
-				return "Acabou a ração especial" if alvo.hospede.especial == "dieta" else "Acabou a ração"
+			var racao := Regras.racao_de(alvo.hospede)
+			if partida.estoque[racao] <= 0:
+				return {"racao": "Acabou a ração", "racao_especial": "Acabou a ração especial", "sementes": "Acabaram as sementes"}[racao]
 		"banho":
 			if alvo.guia == null or alvo.guia != quem:
 				return "Leve %s pela guia até a banheira" % alvo.hospede.nome
@@ -634,7 +636,7 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 				avisar("%s adorou todo esse carinho" % alvo.hospede.nome)
 			return
 		"comida":
-			partida.estoque[_racao_de(alvo)] -= 1
+			partida.estoque[Regras.racao_de(alvo.hospede)] -= 1
 			som.tocar("comer")
 			alvo.comer()
 			alvo.comeu_especial = alvo.comeu_especial or alvo.hospede.especial == "dieta"

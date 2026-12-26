@@ -2,6 +2,8 @@ extends SceneTree
 ## Fotografa cada pelagem para o álbum, em arte/retratos.
 ## Rode com: godot --rendering-driver opengl3 --resolution 256x256 -s res://ferramentas/criar_retratos.gd
 
+const ROSTOS := {"cao": Vector3(0.08, 0.8, 0.5), "gato": Vector3(0.06, 0.6, 0.5), "passaro": Vector3(0, 0.4, 0.05), "hamster": Vector3(0, 0.22, 0.1)}
+
 
 func _initialize() -> void:
 	_fotografar.call_deferred()
@@ -38,7 +40,8 @@ func _fotografar() -> void:
 			var animacoes := Personagens.pet(pet, especie, pelo)
 			Formas.animar(animacoes, "idle")
 			# Só o rosto: é o que distingue um hóspede no álbum.
-			camera.look_at_from_position(Vector3(1.5, 1.4, 3.2), Vector3(0.08, 0.8, 0.5) if especie == "cao" else Vector3(0.06, 0.6, 0.5))
+			camera.look_at_from_position(Vector3(1.5, 1.4, 3.2), ROSTOS[especie])
+			camera.size = 0.72 if especie in ["cao", "gato"] else 0.5
 			for i in 4:
 				await process_frame
 			await RenderingServer.frame_post_draw

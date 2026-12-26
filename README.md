@@ -1,8 +1,8 @@
 # Hotel Paçoca
 
-Jogo 3D de navegador em que você cuida de um hotel para cães e gatos. Feito em Godot 4.8 com GDScript.
+Jogo 3D de navegador em que você cuida de um hotel para cães, gatos, pássaros e hamsters. Feito em Godot 4.8 com GDScript.
 
-O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](https://quaternius.com) (CC0), pessoas da [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) e móveis da [Kenney](https://kenney.nl) (CC0). Pelagens, poses, sons, música, pisos e prédio foram feitos para o jogo.
+O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](https://quaternius.com) (CC0), pessoas da [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) e móveis da [Kenney](https://kenney.nl) (CC0). Pássaros, hamsters, pelagens, poses, sons, música, pisos e prédio foram feitos para o jogo.
 
 **Jogar:** https://caego-sa.github.io/HotelPacoca/
 
@@ -17,6 +17,10 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 | F | Encerrar o dia, quando tudo estiver pronto |
 | Esc ou P | Pausar |
 | M | Ligar ou desligar o som |
+
+## Pássaros e hamsters
+
+O viveiro (nível 6) e a toca (nível 9) são compras que trazem espécies novas. Pássaros e hamsters comem sementes, têm mobília e banheiro próprios no espaço em que ficam e convivem entre si, mas se estranham com cães e gatos. O hamster não precisa de banho e passeia dentro de uma bolinha.
 
 ## Depois do nível 10
 
@@ -52,6 +56,7 @@ Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no Git
 | `scripts/mapa.gd` | O cenário, os obstáculos e o lugar da cama, da comida e do banheiro em cada espaço |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |
 | `scripts/personagens.gd` | Os modelos, as pelagens, a coleira e as animações de pets e pessoas |
+| `scripts/pequenos.gd` | O corpo e as animações dos pássaros e hamsters, feitos em código |
 | `arte/` | Os modelos, com suas licenças, e os shaders das pelagens e das faces planas |
 | `scripts/efeitos.gd`, `tutor.gd` | Partículas, chuva e os tutores que trazem os pets |
 | `scripts/icone.gd` | Ícones de moedas e suprimentos |
