@@ -23,6 +23,7 @@ func _rodar() -> void:
 	await _testar_novidades_do_dia()
 	await _testar_clinica()
 	await _testar_estadias()
+	await _testar_expansao()
 	_testar_desafios()
 	await _testar_tres_dias()
 	await _testar_progressao_longa()
@@ -198,12 +199,17 @@ func _testar_funcionarios() -> void:
 		if funcao == "veterinario":
 			h.partida.itens.assign(["clinica", "tratamento"])
 			h.partida.estoque.merge({"vacina": 1, "kit": 1})
+		if funcao == "adestrador":
+			h.partida.itens.assign(["terreno", "adestramento"])
 		var a := _hospede("cao")
 		var b := _hospede("cao", "brincalhao")
 		a.sujeiras = [5.0, 60.0]
 		if funcao == "veterinario":
 			a.pedidos.append(Regras._pedido("vacina", 10.0))
 			b.pedidos.append(Regras._pedido("tratamento", 10.0))
+		elif funcao == "adestrador":
+			a.pedidos.append(Regras._pedido("aula", 10.0))
+			b.pedidos.append(Regras._pedido("aula", 10.0))
 		_abrir(h, [a, b])
 		h.jogador.position = Vector3(0, 0, 0)
 		h.avancar(280)
@@ -214,6 +220,7 @@ func _testar_funcionarios() -> void:
 			"monitor": ok = h.pets.all(func(p: Pet) -> bool: return not p.pendente("brincar"))
 			"limpeza": ok = h.sujeiras.is_empty()
 			"veterinario": ok = h.partida.estoque.vacina == 0 and h.partida.estoque.kit == 0
+			"adestrador": ok = h.pets.all(func(p: Pet) -> bool: return p.aulas() == 1)
 		_confere(ok, funcao + " cumpre a função")
 		_confere(h.pets.all(func(p: Pet) -> bool: return p.lugar == Pet.Lugar.ESPACO), funcao + " devolve os pets aos espaços")
 		h.free()
@@ -625,6 +632,123 @@ func _testar_estadias() -> void:
 	await process_frame
 
 
+## O terreno ao lado, a escola de adestramento e o parque.
+func _testar_expansao() -> void:
+	var p := Partida.new()
+	p.semente = 5
+	p.dia = 20
+	p.espacos = 8
+	p.nivel = 20
+	p.moedas = 40000
+	var antes := p.hospedes()
+	_confere(not p.comprar_item("adestramento") and not p.comprar_item("parque") and not p.contratar("adestrador"), "o terreno vem antes dos anexos")
+	_confere(antes.all(func(h: Dictionary) -> bool: return not Regras.pede(h, "aula")), "sem a escola ninguém pede aula")
+	var vagas := p.limite_funcionarios()
+	_confere(p.comprar_item("terreno") and p.limite_funcionarios() == vagas + 1, "o terreno dá mais uma vaga de funcionário")
+	_confere(p.comprar_item("adestramento") and p.comprar_item("parque") and p.contratar("adestrador"), "com o terreno, os anexos ficam à venda")
+	var depois := p.hospedes()
+	_confere(str(depois) == str(p.hospedes()), "as aulas não mudam ao recarregar")
+	for i in depois.size():
+		_confere(depois[i].nome == antes[i].nome and str(depois[i].pedidos.slice(0, antes[i].pedidos.size())) == str(antes[i].pedidos), "comprar a escola não troca hóspedes nem pedidos")
+	var aulas := 0
+	for dia in range(20, 40):
+		p.dia = dia
+		var hoje := p.hospedes().filter(func(h: Dictionary) -> bool: return Regras.pede(h, "aula")).size()
+		aulas += hoje
+		_confere(hoje <= Regras.AULAS_POR_DIA, "há um limite de aulas por dia")
+	_confere(aulas > 30, "os pets pedem aulas (%d em 20 dias)" % aulas)
+
+	# As aulas ficam no álbum, e um jogo salvo sem elas continua valendo.
+	var aluno := p.hospedes()[0]
+	p.anotar_visita(aluno, 0, false, 1)
+	p.anotar_visita(aluno, 0, false, 2)
+	_confere(p.hospedes()[0].formado, "três aulas formam o pet")
+	p.completar_objetivos()
+	p.salvar("user://escola.json")
+	var lida := Partida.carregar("user://escola.json")
+	_confere(JSON.stringify(lida.para_dados()) == JSON.stringify(p.para_dados()) and lida.clientes[aluno.nome].aulas == 3, "as aulas são salvas")
+	var antiga: Dictionary = JSON.parse_string(JSON.stringify(p.para_dados()))
+	antiga.itens = ["estatua", "clinica"]
+	antiga.funcionarios = ["veterinario", "limpeza"]
+	antiga.clientes[aluno.nome].erase("aulas")
+	var q := Partida.de_dados(antiga)
+	_confere(q.clientes[aluno.nome].aulas == 0 and q.itens == ["estatua", "clinica"] and q.funcionarios.size() == 2 and not q.hospedes()[0].formado, "jogo salvo antes da escola continua valendo")
+	_confere(q.comprar_item("terreno") and q.comprar_item("adestramento") and q.contratar("adestrador"), "quem já tinha um hotel pode expandir")
+
+	# Uma aula de cada vez, com o jogador.
+	var h := _hotel()
+	h.partida.itens.assign(["terreno", "adestramento"])
+	h.partida.objetivos.clear()
+	var veterano := _paciente("aula")
+	veterano.merge({"nome": "veterano", "aulas": 2}, true)
+	h.partida.anotar_visita(veterano, 0, false, 2)
+	_abrir(h, [veterano, _paciente("aula")])
+	h.avancar(0.1)
+	for i in 2:
+		h.guiar(h.jogador, h.pets[i])
+		h.jogador.position = Mapa.PONTO_AULA
+		_confere(h.jogador.opcao_cuidar().get("tipo") == "aula", "na escola, E dá aula")
+		h.jogador.apertar_cuidar()
+		h.avancar(1.0)
+		if i == 0:
+			_confere(h.pets[0].treinando() and h.impedimento("aula", h.pets[1], h.jogador) != "", "o pet corre o percurso, um de cada vez")
+			h.jogador.cancelar()
+			_confere(not h.pets[0].treinando() and h.pets[0].pendente("aula"), "andar cancela a aula")
+			h.jogador.apertar_cuidar()
+		h.avancar(Regras.DURACAO.aula + 0.1)
+		_confere(h.pets[i].tudo_feito() and not h.pets[i].treinando(), "a aula termina")
+		h.deixar_no_espaco(h.jogador, i)
+	_confere(h.pets[0].hospede.formado and h.pets[0].aulas() == 3 and h.pets[1].aulas() == 1, "a terceira aula forma o pet")
+	_confere(not Regras.se_estranham(h.pets[0].hospede, _hospede("gato", "territorial")), "formado não se estranha com ninguém")
+	h.encerrar_dia()
+	_confere(h.resumo.escola == 2 * Regras.VALOR_AULA + Regras.PREMIO_FORMATURA and h.partida.moedas == Regras.MOEDAS_INICIAIS + h.resumo.recebido + h.resumo.escola, "a escola paga à parte")
+	_confere(h.partida.clientes["veterano"].aulas == 3 and h.partida.clientes["cao"].aulas == 1, "as aulas vão para o álbum")
+	h.free()
+
+	# Cães no parque e gatos na área comum brincam ao mesmo tempo sem brigar.
+	h = _hotel()
+	_abrir(h, [_hospede("cao"), _hospede("gato")])
+	h.guiar(h.jogador, h.pets[0])
+	_confere(not h.soltar_na_area(h.jogador, 1), "sem comprar, não há parque")
+	h.partida.itens.assign(["terreno", "parque"])
+	_confere(h.soltar_na_area(h.jogador, 1), "o parque recebe pets")
+	h.guiar(h.jogador, h.pets[1])
+	h.soltar_na_area(h.jogador)
+	for x in h.pets:
+		x.position = Mapa.ENTRADA_AREA[x.area]
+	h.avancar(20.0)
+	_confere(h.pets.all(func(x: Pet) -> bool: return x.brigas == 0 and Mapa.area_em(x.position) == x.area), "quem brinca em lugares diferentes não se estranha")
+	h.free()
+
+	# Do fundo da escola ao hotel, e de volta, só pela passagem da parede leste.
+	h = _hotel()
+	h.partida.itens.assign(["terreno", "adestramento", "parque"])
+	h.partida.funcionarios.assign(["limpeza"])
+	_abrir(h, [])
+	var pontos := [Vector3(20.6, 0, -6), Vector3(4.6, 0, 6), Vector3(20.5, 0, 6), Vector3(17, 0, -3), Vector3(-9, 0, -3.3), Vector3(16, 0, 1), Vector3(11.4, 0, 3), Vector3(14, 0, -6.4), Mapa.centro_espaco(3)]
+	for ponto: Vector3 in pontos:
+		var chegou := false
+		var furou := false
+		for passo in 1200:
+			var de := h.equipe[0].position
+			chegou = h.equipe[0]._ir(ponto, 0.4, 1.0 / 30.0)
+			var ate := h.equipe[0].position
+			if (de.x > Mapa.PAREDE_LESTE) != (ate.x > Mapa.PAREDE_LESTE):
+				furou = furou or absf(ate.z - Mapa.PASSAGEM_LESTE) > Mapa.VAO_LESTE / 2.0
+			if chegou:
+				break
+		_confere(chegou and not furou, "há caminho até %s (parou em %s)" % [ponto, h.equipe[0].position])
+	h.free()
+	h = _hotel()
+	_abrir(h, [])
+	h.jogador.position = Vector3(11, 0, Mapa.PASSAGEM_LESTE)
+	h.jogador.comando = Vector2(1, 0)
+	h.avancar(2.0)
+	_confere(h.jogador.position.x < 12.0, "sem o terreno, a parede leste é fechada")
+	h.free()
+	await process_frame
+
+
 func _testar_desafios() -> void:
 	for semente in 20:
 		var vistos := {}
@@ -709,6 +833,7 @@ func _testar_depois_do_nivel_10() -> void:
 	var r := _jogar(3, false, 25, 0.8, p)
 	print("25 dias depois do nível 10: ", r)
 	_confere(r.nivel_por_dia[24] >= 17, "a clínica e os desafios fazem o hotel crescer até perto do nível 20")
+	_confere("adestramento" in p.itens and p.clientes.values().any(func(c: Dictionary) -> bool: return c.aulas > 0), "a escola entra em uso")
 	_confere("clinica" in p.itens and "pronto_socorro" in p.itens, "o dinheiro volta a ter uso")
 	await process_frame
 

@@ -38,6 +38,9 @@ var _cumpridos: Array[Dictionary] = []
 var _niveis: Array[int] = []
 ## Serviços da clínica feitos hoje: tipo -> quantos.
 var _servicos := {}
+## Aulas dadas hoje na escola, e quem se formou nelas.
+var _aulas := 0
+var _formados: Array[String] = []
 var _desafio_perdido := false
 
 
@@ -136,7 +139,7 @@ func _iluminar() -> void:
 
 
 func _seguir_jogador(peso: float) -> void:
-	var alvo := Vector3(clampf(jogador.position.x, -7, 7), 0, clampf(jogador.position.z, -4.5, 3.5))
+	var alvo := Vector3(clampf(jogador.position.x, -7, mapa.camera_ate()), 0, clampf(jogador.position.z, -4.5, 3.5))
 	camera.position = camera.position.lerp(alvo + Vector3(0, 12.5, 9.5), peso)
 	camera.rotation_degrees = Vector3(-53, 0, 0)
 
@@ -232,6 +235,8 @@ func abrir_hotel() -> void:
 	_cumpridos.clear()
 	_niveis.clear()
 	_servicos.clear()
+	_aulas = 0
+	_formados.clear()
 	_desafio_perdido = false
 	_chegadas = _acomodar(partida.hospedes())
 	if partida.evento() == "chuva":
@@ -271,7 +276,7 @@ func encerrar_dia() -> void:
 		var coracoes := 0
 		if p.satisfacao >= 80.0:
 			coracoes = 2 if p.carinhos >= Regras.CARINHOS_POR_DIA else 1
-		coracoes = partida.anotar_visita(p.hospede, coracoes, p.vacinado_hoje)
+		coracoes = partida.anotar_visita(p.hospede, coracoes, p.vacinado_hoje, p.aulas_hoje)
 		var amizade: int = partida.clientes[p.hospede.nome].coracoes
 		if coracoes > 0:
 			registrar("coracoes", coracoes)
@@ -285,7 +290,10 @@ func encerrar_dia() -> void:
 		da_clinica += Regras.SERVICOS[tipo].valor * _servicos[tipo]
 		reputacao += Regras.SERVICOS[tipo].reputacao * _servicos[tipo]
 	partida.moedas += da_clinica
-	registrar("recebido", recebido + da_clinica)
+	var da_escola := Regras.VALOR_AULA * _aulas + Regras.PREMIO_FORMATURA * _formados.size()
+	partida.moedas += da_escola
+	reputacao += Regras.REPUTACAO_AULA * _aulas
+	registrar("recebido", recebido + da_clinica + da_escola)
 	if pets.all(func(p: Pet) -> bool: return p.brigas == 0):
 		registrar("paz")
 	var fiscal := ""
@@ -308,7 +316,7 @@ func encerrar_dia() -> void:
 		custo += Regras.FUNCIONARIOS[f].salario
 	resumo = {"dia": partida.dia, "contas": contas, "recebido": recebido, "salarios": custo, "sairam": salarios.sairam,
 		"cumpridos": _cumpridos.duplicate(), "niveis": _niveis.duplicate(), "fiscal": fiscal, "amigos": amigos,
-		"servicos": _servicos.duplicate(), "clinica": da_clinica, "desafio": desafio, "qual_desafio": partida.desafio(),
+		"servicos": _servicos.duplicate(), "clinica": da_clinica, "aulas": _aulas, "escola": da_escola, "formados": _formados.duplicate(), "desafio": desafio, "qual_desafio": partida.desafio(),
 		"enfeites": partida.enfeites().filter(func(e: String) -> bool: return not e in enfeites)}
 	_hospedar_quem_fica()
 	resumo.dormem = partida.hospedados.map(func(h: Dictionary) -> String: return h.nome)
@@ -422,8 +430,9 @@ func _passo(dt: float) -> void:
 			_usar_banheiro(p)
 		if p.lugar == Pet.Lugar.ESPACO and p.espaco in partida.comedouros and impedimento("comida", p, null) == "":
 			concluir_cuidado("comida", p, null)
-	_atualizar_area(dt)
-	_espalhar_doenca(dt)
+	for area in areas():
+		_atualizar_area(area, dt)
+		_espalhar_doenca(area, dt)
 	if partida.desafio_aceito and not _desafio_perdido and desafio_perdido():
 		_desafio_perdido = true
 		avisar("O desafio de hoje foi perdido")
@@ -468,7 +477,7 @@ func _incomodos(p: Pet) -> float:
 
 
 func vizinho_incomoda(p: Pet) -> bool:
-	if p.lugar != Pet.Lugar.ESPACO:
+	if p.lugar != Pet.Lugar.ESPACO or p.hospede.get("formado", false):
 		return false
 	for q in pets:
 		if q.lugar == Pet.Lugar.ESPACO and absi(q.espaco - p.espaco) == 1 \
@@ -531,12 +540,29 @@ func _extra(tipo: String) -> float:
 	return Regras.GANHO_EVENTO.get(partida.evento(), {}).get(tipo, 0.0)
 
 
-func pets_na_area() -> Array[Pet]:
-	return pets.filter(func(p: Pet) -> bool: return p.lugar == Pet.Lugar.AREA)
+## Onde os pets podem brincar: a área comum e, depois de comprado, o parque.
+func areas() -> Array[int]:
+	var lista: Array[int] = [0]
+	if "parque" in partida.itens:
+		lista.append(1)
+	return lista
 
 
-func _atualizar_area(dt: float) -> void:
-	var na_area := pets_na_area()
+func pets_na_area(area := 0) -> Array[Pet]:
+	return pets.filter(func(p: Pet) -> bool: return p.lugar == Pet.Lugar.AREA and p.area == area)
+
+
+## A primeira área com vaga e sem ninguém que se estranhe com o pet, ou -1.
+func area_para(p: Pet) -> int:
+	for i in areas():
+		var na_area := pets_na_area(i)
+		if na_area.size() < limite_area() and na_area.all(func(q: Pet) -> bool: return not Regras.se_estranham(p.hospede, q.hospede)):
+			return i
+	return -1
+
+
+func _atualizar_area(area: int, dt: float) -> void:
+	var na_area := pets_na_area(area)
 	for p in na_area:
 		# Quem está se estranhando não brinca.
 		if p.rival == null and p.pendente("brincar"):
@@ -585,11 +611,11 @@ func _vigiar_emergencia(p: Pet) -> void:
 			avisar("O socorro demorou, e %s agora precisa de tratamento" % p.hospede.nome)
 
 
-## Na área comum, um pet doente passa a doença para quem não está vacinado.
-func _espalhar_doenca(dt: float) -> void:
+## Onde os pets brincam, um doente passa a doença para quem não está vacinado.
+func _espalhar_doenca(area: int, dt: float) -> void:
 	if not "tratamento" in partida.itens or "purificador" in partida.itens:
 		return
-	var na_area := pets_na_area()
+	var na_area := pets_na_area(area)
 	if not na_area.any(func(p: Pet) -> bool: return p.doente()):
 		return
 	for p in na_area:
@@ -598,7 +624,7 @@ func _espalhar_doenca(dt: float) -> void:
 		p.exposicao += dt
 		if p.exposicao >= Regras.TEMPO_CONTAGIO:
 			p.hospede.pedidos.append({"tipo": "tratamento", "hora": p.tempo, "estado": "pendente", "espera": 0.0})
-			avisar("%s pegou a doença na área comum" % p.hospede.nome)
+			avisar("%s pegou a doença %s" % [p.hospede.nome, "na área comum" if area == 0 else "no parque"])
 
 
 func _brigar(a: Pet, b: Pet) -> void:
@@ -657,11 +683,12 @@ func deixar_no_espaco(quem: Pessoa, i: int) -> bool:
 	return true
 
 
-func soltar_na_area(quem: Pessoa) -> bool:
-	if quem.guiando == null or pets_na_area().size() >= limite_area():
+func soltar_na_area(quem: Pessoa, area := 0) -> bool:
+	if quem.guiando == null or not area in areas() or pets_na_area(area).size() >= limite_area():
 		return false
 	var p := _soltar(quem)
 	p.lugar = Pet.Lugar.AREA
+	p.area = area
 	return true
 
 
@@ -710,12 +737,18 @@ func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
 			for p in pets:
 				if p != alvo and p.na_mesa:
 					return "A mesa da clínica está ocupada"
+		"aula":
+			if alvo.guia == null or alvo.guia != quem:
+				return "Leve %s pela guia até a escola" % alvo.hospede.nome
+			for p in pets:
+				if p != alvo and p.treinando():
+					return "O percurso está ocupado"
 	return ""
 
 
-## Se o cuidado só não começa porque outro pet está na banheira ou na mesa.
+## Se o cuidado só não começa porque outro pet está na banheira, na mesa ou no percurso.
 func so_falta_a_vez(tipo: String, alvo: Node3D, quem: Pessoa) -> bool:
-	return alvo is Pet and alvo.pendente(tipo) and impedimento(tipo, alvo, quem) in ["A banheira está ocupada", "A mesa da clínica está ocupada"]
+	return alvo is Pet and alvo.pendente(tipo) and impedimento(tipo, alvo, quem) in ["A banheira está ocupada", "A mesa da clínica está ocupada", "O percurso está ocupado"]
 
 
 func pode_cuidar(tipo: String, alvo: Node3D, quem: Pessoa) -> bool:
@@ -760,7 +793,29 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 			registrar({"vacina": "vacinas", "tratamento": "tratamentos", "emergencia": "emergencias"}[tipo])
 			som.tocar("moeda")
 			avisar("%s: %s, +%d moedas no fim do dia" % [alvo.hospede.nome, "vacina em dia" if tipo == "vacina" else "tudo bem agora", Regras.SERVICOS[tipo].valor])
+		"aula":
+			_dar_aula(alvo)
 	_agradar(alvo, alvo.atender(tipo, _extra(tipo)))
+
+
+## Cada aula ensina um truque. No último, o pet se forma.
+func _dar_aula(p: Pet) -> void:
+	_aulas += 1
+	registrar("aulas")
+	som.tocar("moeda")
+	if p.hospede.get("formado", false):
+		avisar("%s treinou bastante, +%d moedas no fim do dia" % [p.hospede.nome, Regras.VALOR_AULA])
+		return
+	p.aulas_hoje += 1
+	var truque: String = Regras.TRUQUES[p.aulas() - 1]
+	if p.aulas() < Regras.TRUQUES.size():
+		avisar("%s aprendeu a %s, +%d moedas no fim do dia" % [p.hospede.nome, truque, Regras.VALOR_AULA])
+		return
+	p.hospede.formado = true
+	_formados.append(p.hospede.nome)
+	som.tocar("nivel")
+	brilhou.emit("festa", p.position)
+	avisar("%s aprendeu a %s e se formou! +%d moedas no fim do dia" % [p.hospede.nome, truque, Regras.VALOR_AULA + Regras.PREMIO_FORMATURA])
 
 
 func dar_petisco(p: Pet) -> void:

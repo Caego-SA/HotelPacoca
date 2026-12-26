@@ -57,6 +57,7 @@ func comprar() -> void:
 		j.contratar("veterinario")
 		j.contratar("tratador")
 		j.contratar("limpeza")
+		j.contratar("adestrador")
 	# Guarda uma reserva para os suprimentos do dia seguinte.
 	for id in Regras.ITENS:
 		if j.moedas > Regras.ITENS[id].preco + 80:
@@ -112,10 +113,12 @@ func _planejar() -> void:
 		var g := eu.guiando
 		if _pode_atender(g):
 			_plano = [{"ponto": Mapa.PONTO_CLINICA, "tecla": "E"}]
+		elif _pode_treinar(g):
+			_plano = [{"ponto": Mapa.PONTO_AULA, "tecla": "E"}]
 		elif g.pendente("banho") and hotel.partida.estoque.xampu > 0 and not hotel.pets.any(func(q: Pet) -> bool: return q.tomando_banho):
 			_plano = [{"ponto": Mapa.PONTO_BANHO, "tecla": "E"}]
 		elif g.pendente("brincar") and _cabe_na_area(g):
-			_plano = [{"ponto": Vector3(6.5, 0, 3.5), "tecla": "Q"}]
+			_plano = [{"ponto": Mapa.ENTRADA_AREA[1] if hotel.area_para(g) == 1 else Vector3(6.5, 0, 3.5), "tecla": "Q"}]
 		else:
 			_plano = [{"ponto": _entrada(g.espaco if g.espaco >= 0 else _escolher_espaco(g)), "tecla": "Q"}]
 		return
@@ -141,7 +144,7 @@ func _planejar() -> void:
 	for p in hotel.pets:
 		if p.lugar != Pet.Lugar.ESPACO:
 			continue
-		if p.guia == null and _pode_atender(p):
+		if p.guia == null and (_pode_atender(p) or _pode_treinar(p)):
 			_plano = [{"alvo": p, "tecla": "Q"}]
 			return
 		if hotel.pode_cuidar("comida", p, eu) or hotel.pode_cuidar("remedio", p, eu):
@@ -165,10 +168,11 @@ func _pode_atender(p: Pet) -> bool:
 
 
 func _cabe_na_area(p: Pet) -> bool:
-	if p.doente():
-		return false
-	var na_area := hotel.pets_na_area()
-	return na_area.size() < hotel.limite_area() and na_area.all(func(q: Pet) -> bool: return not Regras.se_estranham(p.hospede, q.hospede))
+	return not p.doente() and hotel.area_para(p) >= 0
+
+
+func _pode_treinar(p: Pet) -> bool:
+	return p.pendente("aula") and not hotel.pets.any(func(q: Pet) -> bool: return q.treinando())
 
 
 func _entrada(i: int) -> Vector3:

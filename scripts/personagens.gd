@@ -76,6 +76,13 @@ static func enfeitar(pai: Node3D, especie: String, cor: Color, vip: bool) -> voi
 		Formas.cilindro(coroa, 0.08, 0.0, 0.2, volta, OURO)
 
 
+## Boné de quem trabalha ao ar livre. Os eixos do ponto são os do mundo, com a pessoa de frente (+Z).
+static func bone(pai: Node3D, cor: Color) -> void:
+	var cabeca := _prender(_esqueleto(pai), "Bip01 Head")
+	Formas.esfera(cabeca, 0.15, Vector3(0, 0.125, 0.015), cor, Vector3(1, 0.85, 1.08))
+	Formas.caixa(cabeca, Vector3(0.17, 0.02, 0.13), Vector3(0, 0.125, 0.2), cor.darkened(0.2))
+
+
 static func pessoa(pai: Node3D, modelo: String) -> AnimationPlayer:
 	var cena: Node3D = load("res://arte/gente/%s.glb" % modelo).instantiate()
 	cena.scale = Vector3.ONE * ESCALA_PESSOA

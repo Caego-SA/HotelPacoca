@@ -242,11 +242,17 @@ func _descrever(p: Pet) -> String:
 	if not quer.is_empty():
 		t += "\nQuer " + ", ".join(quer)
 	if p.doente():
-		t += "\nDoente: pode passar para outros\nna área comum"
+		t += "\nDoente: pode passar para outros\nquando brincam juntos"
 	elif p.vacinado_hoje or h.get("imune", false):
 		t += "\nVacina em dia"
 	if p.servico() != "":
 		t += "\nLeve pela guia até a clínica"
+	if p.aulas() == Regras.TRUQUES.size():
+		t += "\nFormado: não se estranha com ninguém"
+	elif p.aulas() > 0:
+		t += "\nJá sabe " + " e ".join(Regras.TRUQUES.slice(0, p.aulas()))
+	if p.pendente("aula"):
+		t += "\nLeve pela guia até a escola"
 	if hotel.vizinho_incomoda(p):
 		t += "\nIncomodado com o vizinho"
 	return t
@@ -482,9 +488,10 @@ func _tela_preparar() -> void:
 	var chegam := _coluna(esquerda, 0)
 	for h in j.hospedes():
 		var extra: String = "" if h.especial == "" else ", " + Regras.NOME_ESPECIAL[h.especial]
-		for tipo in ["vacina", "tratamento"]:
+		var pede := {"vacina": ", vacina", "tratamento": ", doente", "aula": ", aula"}
+		for tipo in pede:
 			if Regras.pede(h, tipo):
-				extra += ", vacina" if tipo == "vacina" else ", doente"
+				extra += pede[tipo]
 		if h.dia_da_estadia > 1:
 			extra += ", dia %d de %d" % [h.dia_da_estadia, h.dias]
 		elif h.dias > 1:
@@ -534,8 +541,14 @@ func _tela_preparar() -> void:
 
 	var direita := _coluna(colunas, 6)
 	_esticar(direita)
-	_rotulo(direita, "Melhorias", 20, DESTAQUE)
-	_melhorias(_rolo(direita, "melhorias", ALTURA_LISTAS - 100, 8))
+	var loja := _rolo(direita, "melhorias", ALTURA_LISTAS - 70, 8)
+	# Quem está começando vê primeiro o que já pode comprar.
+	if j.liberado("terreno"):
+		_expansao(loja)
+	_rotulo(loja, "Melhorias", 20, DESTAQUE)
+	_melhorias(loja)
+	if not j.liberado("terreno"):
+		_expansao(loja)
 	var abrir := _botao(direita, "Abrir o hotel", hotel.abrir_hotel)
 	abrir.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_principal(abrir)
@@ -625,7 +638,10 @@ func _abrir_album() -> void:
 		retrato.custom_minimum_size = Vector2(54, 54)
 		l.add_child(retrato)
 		var textos := _coluna(l, 1)
-		_rotulo(textos, nome, 17)
+		var titulo := _linha(textos, 6)
+		_rotulo(titulo, nome, 17)
+		if c.aulas == Regras.TRUQUES.size():
+			_rotulo(titulo, "formado", 12, DESTAQUE)
 		_coracoes(textos, c.coracoes, 17)
 	_rotulo(v, _proximo_enfeite(), 17, DESTAQUE)
 	var b := _botao(v, "Voltar", _trocar_tela)
@@ -658,12 +674,13 @@ func _melhorias(pai: Control) -> void:
 		for i in j.espacos:
 			_botao(c, "%d" % (i + 1), _comprar.bind(j.comprar_comedouro.bind(i)), j.moedas >= Regras.PRECO_COMEDOURO and not i in j.comedouros)
 	for id in Regras.ITENS:
-		if j.liberado(id) and not id in j.itens:
-			var antes := j.falta_antes(Regras.ITENS[id])
-			_melhoria(pai, Regras.ITENS[id].nome, Regras.ITENS[id].faz if antes == "" else "precisa de: " + antes, Regras.ITENS[id].preco, j.comprar_item.bind(id), true, antes == "")
+		if j.liberado(id) and not id in j.itens and not Regras.ITENS[id].has("anexo"):
+			_item_a_venda(pai, id)
 
 	var trancados := {}
 	for id in ["espaco", "comedouro"] + Regras.ITENS.keys():
+		if Regras.ITENS.get(id, {}).has("anexo"):
+			continue
 		if not j.liberado(id) and not id in j.itens and _anuncia(id):
 			trancados[id] = Regras.nivel_de(id)
 	var ordem := trancados.keys()
@@ -672,6 +689,26 @@ func _melhorias(pai: Control) -> void:
 		_bloqueado(pai, Regras.NOME_LIBERADO[id] if Regras.NOME_LIBERADO.has(id) else Regras.ITENS[id].nome, trancados[id])
 	for id in j.itens:
 		_melhoria(pai, Regras.ITENS[id].nome, Regras.ITENS[id].faz, 0, Callable(), false)
+
+
+func _item_a_venda(pai: Control, id: String) -> void:
+	var item: Dictionary = Regras.ITENS[id]
+	var antes := hotel.partida.falta_antes(item)
+	_melhoria(pai, item.nome, item.faz if antes == "" else "precisa de: " + antes, item.preco, hotel.partida.comprar_item.bind(id), true, antes == "")
+
+
+## O que falta comprar do terreno ao lado e do que se constrói nele.
+func _expansao(pai: Control) -> void:
+	var j := hotel.partida
+	var faltam := Regras.ITENS.keys().filter(func(id: String) -> bool:
+		return Regras.ITENS[id].has("anexo") and not id in j.itens and (j.liberado(id) or _anuncia(id)))
+	if not faltam.is_empty():
+		_rotulo(pai, "Expansão do hotel", 20, DESTAQUE)
+	for id: String in faltam:
+		if j.liberado(id):
+			_item_a_venda(pai, id)
+		else:
+			_bloqueado(pai, Regras.ITENS[id].nome, Regras.nivel_de(id))
 
 
 ## Não mostra de uma vez, a quem está começando, tudo o que vem depois do nível 10.
@@ -741,9 +778,11 @@ func _tela_resumo() -> void:
 		faltas.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_esticar(faltas)
 	var da_clinica := "     Clínica: %d" % r.clinica if r.clinica > 0 else ""
+	if r.escola > 0:
+		da_clinica += "     Escola: %d" % r.escola
 	_rotulo(v, "Recebido: %d%s     Salários: %d     Em caixa: %d moedas" % [r.recebido, da_clinica, r.salarios, hotel.partida.moedas], 20, DESTAQUE)
 	# Em um dia cheio de conquistas, a lista rola em vez de passar da tela.
-	var quantas: int = int(not r.dormem.is_empty()) + int(r.fiscal != "") + int(r.desafio != "") + int(not r.servicos.is_empty()) + int(not r.amigos.is_empty()) + r.enfeites.size() + r.cumpridos.size()
+	var quantas: int = int(not r.dormem.is_empty()) + int(r.fiscal != "") + int(r.desafio != "") + int(not r.servicos.is_empty()) + int(r.aulas > 0) + int(not r.amigos.is_empty()) + r.enfeites.size() + r.cumpridos.size()
 	var rolo := ScrollContainer.new()
 	rolo.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rolo.custom_minimum_size.y = mini(quantas, 5) * 23
@@ -762,6 +801,8 @@ func _tela_resumo() -> void:
 		for tipo in r.servicos:
 			feitos.append("%s: %d" % [NOME_SERVICO[tipo], r.servicos[tipo]])
 		_rotulo(cumpridos, "Atendimentos na clínica. " + ", ".join(feitos), 16)
+	if r.aulas > 0:
+		_rotulo(cumpridos, "Aulas de adestramento: %d" % r.aulas + (". Formados: %s (+%d moedas)" % [", ".join(r.formados), Regras.PREMIO_FORMATURA * r.formados.size()] if not r.formados.is_empty() else ""), 16)
 	if not r.amigos.is_empty():
 		_rotulo(cumpridos, "Presente de melhor amigo: %s (+%d moedas)" % [", ".join(r.amigos), Regras.PRESENTE_MELHOR_AMIGO * r.amigos.size()], 16)
 	for id in r.enfeites:

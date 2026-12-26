@@ -11,7 +11,7 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 | Tecla | Ação |
 | --- | --- |
 | WASD ou setas | Andar |
-| E ou espaço | Cuidar: comida, banho, remédio, clínica, limpeza, separar, carinho |
+| E ou espaço | Cuidar: comida, banho, remédio, clínica, aula, limpeza, separar, carinho |
 | Q | Pegar o pet pela guia, ou deixá-lo no lugar |
 | R | Dar um petisco, depois de liberado |
 | F | Encerrar o dia, quando tudo estiver pronto |
@@ -21,6 +21,13 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 ## Noites e estadias longas
 
 Do dia 2 em diante, alguns cães ficam de 2 a 4 dias. Eles pagam uma diária por dia, dormem no próprio espaço e acordam com novos pedidos, sem passar pela recepção. Entre um dia e o seguinte, o hotel escurece e o jogador faz a ronda com uma lanterna; qualquer tecla ou clique adianta o amanhecer. O jogo é salvo no fim do dia, antes da noite.
+
+## Expansão
+
+A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem na parede leste, dá mais uma vaga de funcionário e recebe dois anexos:
+
+- **Escola de adestramento (nível 9):** os pets pedem aulas, dadas por você ou pelo adestrador (nível 10). Cada aula ensina um truque, e a terceira forma o pet, que não se estranha com mais ninguém.
+- **Parque dos pets (nível 12):** um segundo lugar para brincar, longe da área comum.
 
 ## Depois do nível 10
 
