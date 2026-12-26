@@ -28,6 +28,7 @@ var _ficha_texto: Label
 var _avisos: VBoxContainer
 ## Linhas dos objetivos: {texto, barra}.
 var _objetivos: Array[Dictionary] = []
+var _relogio_noite: Label
 var _nivel: Label
 var _reputacao: ProgressBar
 ## Onde cada lista da loja estava: nome -> posição.
@@ -154,6 +155,11 @@ func _painel_fixo(lugar: Control.LayoutPreset, tamanho: int) -> Label:
 
 
 func _process(_delta: float) -> void:
+	if hotel.fase == Hotel.Fase.NOITE:
+		# Das 20h às 7h, de meia em meia hora.
+		var meias := int(minf(1.0, hotel.hora_da_noite / Regras.DURACAO_NOITE) * 22.0)
+		@warning_ignore("integer_division")
+		_relogio_noite.text = "%02d:%02d" % [(20 + meias / 2) % 24, meias % 2 * 30]
 	if hotel.fase != Hotel.Fase.DIA:
 		return
 	var minutos := int(hotel.relogio / Regras.DURACAO_DIA * 600.0)
@@ -221,6 +227,8 @@ func _andamento_desafio() -> String:
 func _descrever(p: Pet) -> String:
 	var h := p.hospede
 	var t := "%s\n%s %s\nSatisfação %d" % [h.nome, Regras.NOME_ESPECIE[h.especie].capitalize(), Regras.NOME_TEMPERAMENTO[h.temperamento], roundi(p.satisfacao)]
+	if h.dias > 1:
+		t += "\nEstadia: dia %d de %d%s" % [h.dia_da_estadia, h.dias, "" if Regras.dorme_no_hotel(h) else ", vai embora hoje"]
 	if h.coracoes > 0:
 		t += "\nAmizade %d de %d" % [h.coracoes, Regras.CORACOES_MAXIMO]
 	t += "\nCarinhos hoje: %d de %d" % [p.carinhos, Regras.CARINHOS_POR_DIA]
@@ -352,6 +360,8 @@ func _trocar_tela() -> void:
 				_tela_pausa()
 		Hotel.Fase.RESUMO:
 			_tela_resumo()
+		Hotel.Fase.NOITE:
+			_tela_noite()
 
 
 func _tela_titulo() -> void:
@@ -396,7 +406,7 @@ func _ajuda(pai: Control) -> void:
 	]:
 		_rotulo(g, par[0], 17, DESTAQUE)
 		_rotulo(g, par[1], 17)
-	_rotulo(pai, "Coleira azul: calmo. Amarela: brincalhão. Vermelha: territorial.\nCães e gatos se estranham, e um territorial se estranha com qualquer um.\nPets muito satisfeitos viram amigos, voltam outros dias e dão gorjetas maiores.", 16, SUAVE)
+	_rotulo(pai, "Coleira azul: calmo. Amarela: brincalhão. Vermelha: territorial.\nCães e gatos se estranham, e um territorial se estranha com qualquer um.\nPets muito satisfeitos viram amigos, voltam outros dias e dão gorjetas maiores.\nAlguns cães ficam até %d dias: dormem no hotel e pagam uma diária por dia." % Regras.ESTADIA_MAXIMA, 16, SUAVE)
 
 
 func _botoes_som(pai: Control) -> void:
@@ -464,6 +474,10 @@ func _tela_preparar() -> void:
 		var meta := _linha(esquerda, 6)
 		_esticar(_rotulo(meta, Objetivos.texto(o), 15)).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_rotulo(meta, "%d de %d, +%d" % [mini(o.feito, o.meta), o.meta, o.moedas], 14, SUAVE)
+	var ficaram: Control = null
+	if not j.hospedados.is_empty():
+		_rotulo(esquerda, "Dormiram no hotel", 20, DESTAQUE)
+		ficaram = _coluna(esquerda, 0)
 	_rotulo(esquerda, "Chegam hoje", 20, DESTAQUE)
 	var chegam := _coluna(esquerda, 0)
 	for h in j.hospedes():
@@ -471,7 +485,11 @@ func _tela_preparar() -> void:
 		for tipo in ["vacina", "tratamento"]:
 			if Regras.pede(h, tipo):
 				extra += ", vacina" if tipo == "vacina" else ", doente"
-		var linha := _linha(chegam, 6)
+		if h.dia_da_estadia > 1:
+			extra += ", dia %d de %d" % [h.dia_da_estadia, h.dias]
+		elif h.dias > 1:
+			extra += ", fica %d dias" % h.dias
+		var linha := _linha(chegam if h.dia_da_estadia == 1 else ficaram, 6)
 		_rotulo(linha, "%s (%s%s%s)" % [h.nome, Regras.NOME_ESPECIE[h.especie], ", VIP" if h.vip else "", extra], 15)
 		if h.coracoes > 0:
 			_coracoes(linha, h.coracoes, 14)
@@ -705,7 +723,7 @@ func _melhoria(pai: Control, nome: String, detalhe: String, preco: int, compra: 
 
 func _tela_resumo() -> void:
 	var r := hotel.resumo
-	var v := _janela(760)
+	var v := _janela(900)
 	_rotulo(v, "Fim do dia %d" % r.dia, 32)
 	var g := GridContainer.new()
 	g.columns = 5
@@ -714,7 +732,8 @@ func _tela_resumo() -> void:
 	for titulo in ["Pet", "Satisfação", "Pagou", "Amizade", "O que faltou"]:
 		_rotulo(g, titulo, 15, SUAVE)
 	for conta in r.contas:
-		_rotulo(g, "%s (%s)" % [conta.hospede.nome, Regras.NOME_ESPECIE[conta.hospede.especie]])
+		var h: Dictionary = conta.hospede
+		_rotulo(g, "%s (%s%s)" % [h.nome, Regras.NOME_ESPECIE[h.especie], ", dia %d de %d" % [h.dia_da_estadia, h.dias] if h.dias > 1 else ""])
 		_rotulo(g, str(roundi(conta.satisfacao)), 18, Baloes.cor_satisfacao(conta.satisfacao).darkened(0.15))
 		_rotulo(g, str(conta.valor))
 		_coracoes(g, conta.amizade, 18)
@@ -724,13 +743,15 @@ func _tela_resumo() -> void:
 	var da_clinica := "     Clínica: %d" % r.clinica if r.clinica > 0 else ""
 	_rotulo(v, "Recebido: %d%s     Salários: %d     Em caixa: %d moedas" % [r.recebido, da_clinica, r.salarios, hotel.partida.moedas], 20, DESTAQUE)
 	# Em um dia cheio de conquistas, a lista rola em vez de passar da tela.
-	var quantas: int = int(r.fiscal != "") + int(r.desafio != "") + int(not r.servicos.is_empty()) + int(not r.amigos.is_empty()) + r.enfeites.size() + r.cumpridos.size()
+	var quantas: int = int(not r.dormem.is_empty()) + int(r.fiscal != "") + int(r.desafio != "") + int(not r.servicos.is_empty()) + int(not r.amigos.is_empty()) + r.enfeites.size() + r.cumpridos.size()
 	var rolo := ScrollContainer.new()
 	rolo.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rolo.custom_minimum_size.y = mini(quantas, 5) * 23
 	rolo.visible = quantas > 0
 	v.add_child(rolo)
 	var cumpridos := _coluna(rolo, 0)
+	if not r.dormem.is_empty():
+		_rotulo(cumpridos, "Dormem no hotel: " + ", ".join(r.dormem), 16)
 	if r.fiscal != "":
 		_rotulo(cumpridos, "O fiscal aprovou o hotel (+%d moedas)" % Regras.MOEDAS_FISCAL if r.fiscal == "aprovado" else "O fiscal encontrou sujeira e não deu o prêmio", 16)
 	if r.desafio != "":
@@ -756,6 +777,30 @@ func _tela_resumo() -> void:
 		_rotulo(v, "%s foi embora: faltou dinheiro para o salário." % Regras.FUNCIONARIOS[f].nome)
 	if not r.salvo:
 		_rotulo(v, "Não foi possível salvar o progresso neste navegador.")
-	var b := _botao(v, "Preparar o dia %d" % hotel.partida.dia, hotel.preparar)
+	var b := _botao(v, "Passar a noite", hotel.anoitecer)
 	_principal(b)
 	b.grab_focus.call_deferred()
+
+
+## De noite, só uma faixa embaixo: o hotel escuro fica à mostra.
+func _tela_noite() -> void:
+	var faixa := PanelContainer.new()
+	faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	faixa.add_theme_stylebox_override("panel", _caixa(Color(0.1, 0.13, 0.25, 0.85), 16, 18))
+	_raiz.add_child(faixa)
+	faixa.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 24)
+	faixa.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	faixa.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_tela = faixa
+	var v := _coluna(faixa, 2)
+	var dormem: Array[String] = []
+	for h in hotel.partida.hospedados:
+		dormem.append(h.nome)
+	var quem := "Nenhum hóspede dorme no hotel hoje"
+	if not dormem.is_empty():
+		quem = "%s: %s" % ["Dorme no hotel" if dormem.size() == 1 else "Dormem no hotel", ", ".join(dormem)]
+	_relogio_noite = _rotulo(v, "20:00", 34, Color("ffe08a"))
+	var linhas: Array[Label] = [_relogio_noite, _rotulo(v, "Noite do dia %d" % hotel.resumo.dia, 22, CREME), _rotulo(v, quem, 17, CREME),
+		_rotulo(v, "Aperte uma tecla ou clique para amanhecer", 14, Color("b9c4e6"))]
+	for l in linhas:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -22,6 +22,7 @@ func _rodar() -> void:
 	_testar_eventos_e_amizade()
 	await _testar_novidades_do_dia()
 	await _testar_clinica()
+	await _testar_estadias()
 	_testar_desafios()
 	await _testar_tres_dias()
 	await _testar_progressao_longa()
@@ -543,6 +544,84 @@ func _testar_clinica() -> void:
 		h.avancar(Regras.TEMPO_CONTAGIO + 1.0)
 		_confere(h.pets[1].doente() == (caso == "comum"), "contágio na área comum: " + caso)
 		h.free()
+	await process_frame
+
+
+## Alguns cães ficam por mais dias: dormem no hotel e continuam no mesmo espaço no dia seguinte.
+func _testar_estadias() -> void:
+	var p := Partida.new()
+	p.semente = 5
+	p.espacos = 8
+	_confere(p.hospedes().all(func(h: Dictionary) -> bool: return h.dias == 1), "no primeiro dia ninguém dorme no hotel")
+	var duracoes := {}
+	for dia in range(2, 60):
+		p.dia = dia
+		var hoje := p.hospedes()
+		var nomes := {}
+		var dormiram := p.hospedados.duplicate()
+		p.hospedados.clear()
+		for i in hoje.size():
+			var h := hoje[i]
+			nomes[h.nome] = true
+			duracoes[h.dias] = true
+			_confere(h.dias == 1 or h.especie == "cao", "só os cães ficam por mais dias")
+			_confere((h.dia_da_estadia > 1) == (i < dormiram.size()) and h.dia_da_estadia <= h.dias, "quem dormiu vem primeiro na lista")
+			_confere(Regras.pede(h, "comida") and Regras.pede(h, "remedio") == (h.especial == "remedio"), "todo dia tem uma rotina nova")
+			p.anotar_visita(h, 0)
+			if Regras.dorme_no_hotel(h):
+				p.hospedar(h, i, 90.0)
+		_confere(nomes.size() == hoje.size() and hoje.size() == p.quantos_hospedes(), "o hotel não passa da lotação nem repete hóspede")
+		_confere(p.hospedados.size() <= 4, "metade dos espaços recebe gente nova")
+	_confere(duracoes.size() == Regras.ESTADIA_MAXIMA, "há estadias de todas as durações (%s)" % [duracoes.keys()])
+
+	while p.hospedados.is_empty():
+		p.dia += 1
+		for h in p.hospedes():
+			if Regras.dorme_no_hotel(h):
+				p.hospedar(h, 2, 90.0)
+	p.completar_objetivos()
+	p.salvar("user://estadias.json")
+	var lida := Partida.carregar("user://estadias.json")
+	_confere(JSON.stringify(lida.para_dados()) == JSON.stringify(p.para_dados()) and str(lida.hospedes()) == str(p.hospedes()), "quem dorme no hotel é salvo")
+	var antiga: Dictionary = JSON.parse_string(JSON.stringify(p.para_dados()))
+	antiga.erase("hospedados")
+	var q := Partida.de_dados(antiga)
+	_confere(q.hospedados.is_empty() and q.hospedes().size() == q.quantos_hospedes(), "jogo salvo antes das estadias continua valendo")
+
+	var h := _hotel()
+	h.partida.dia = 5
+	h.partida.espacos = 6
+	var fica := _paciente("")
+	fica.merge({"nome": "Thor", "dias": 3}, true)
+	var sem_espaco := _paciente("")
+	sem_espaco.merge({"nome": "Bidu", "dias": 2}, true)
+	var vai := _paciente("")
+	vai.nome = "Mel"
+	_abrir(h, [vai, fica, sem_espaco])
+	h.pets[2].espaco = -1
+	h.pets[1].satisfacao = 100.0
+	h.encerrar_dia()
+	_confere(h.resumo.dormem == ["Thor", "Bidu"] and h.resumo.contas.size() == 3 and h.resumo.contas[1].valor > 0, "quem fica paga a diária e dorme no hotel")
+	h.anoitecer()
+	_confere(h.fase == Hotel.Fase.NOITE and h.pets.size() == 2 and h.sujeiras.is_empty(), "de noite só ficam os hóspedes que dormem")
+	_confere(h.pets[0].espaco == 1 and h.pets[1].espaco == 0, "cada um dorme em um espaço, mesmo quem não tinha")
+	for i in 40:
+		h.passar_noite(0.1)
+	_confere(h.fase == Hotel.Fase.NOITE and h.pets.all(func(x: Pet) -> bool: return x._animacoes.current_animation == "sleep" and x._chegou()), "os hóspedes dormem na cama")
+	for i in 60:
+		h.passar_noite(0.1)
+	_confere(h.fase == Hotel.Fase.PREPARAR and h.partida.dia == 6, "depois da noite vem o dia seguinte")
+	h.abrir_hotel()
+	_confere(h.pets.size() == 2 and h.pets[0].hospede.nome == "Thor" and h.pets[0].hospede.dia_da_estadia == 2 and h.pets[0].satisfacao == 85.0, "de manhã continuam no espaço, descansados")
+	_confere(h.pets.size() + h._chegadas.size() == h.partida.quantos_hospedes(), "o resto da lotação chega durante o dia")
+	h.partida.estoque.racao = 9
+	h.avancar(26)
+	_confere(h.pets[0].pendente("comida") and h.impedimento("comida", h.pets[0], h.jogador) == "", "quem dormiu pede comida de novo")
+	h._chegadas.clear()
+	h.encerrar_dia()
+	_confere("Thor" in h.resumo.dormem and not "Bidu" in h.resumo.dormem, "no último dia da estadia, vai embora")
+	_confere(h.partida.clientes["Thor"].visitas == 1, "a estadia longa conta como uma visita")
+	h.free()
 	await process_frame
 
 

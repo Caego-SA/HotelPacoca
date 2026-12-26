@@ -39,6 +39,10 @@ const PAREDE_AREA := 3.7
 const MANHA := Color("ffe2b0")
 const MEIO_DIA := Color("fff1d6")
 const TARDE := Color("ffc598")
+const LUAR := Color("7f9be0")
+const SOMBRA_NOITE := Color("5a6cab")
+const CEU := Color("9cc48f")
+const CEU_NOITE := Color("1f2b45")
 const CORES_ESPACOS := ["f2b8a8", "a9cfe0", "b8d9b4", "f3dc9c"]
 
 var _bloqueios: Array[Node3D] = []
@@ -58,6 +62,9 @@ var _enfeites := {}
 var _festa: Node3D
 var _sol: DirectionalLight3D
 var _ambiente: Environment
+## Luzes que só acendem de noite: a lanterna da ronda e a luminária da recepção.
+var _lanterna: OmniLight3D
+var _luminaria: OmniLight3D
 var _espacos := 0
 var _tem_clinica := false
 
@@ -207,6 +214,28 @@ func iluminar(parte: float, evento: String) -> void:
 	_ambiente.ambient_light_color = sombra
 
 
+## Põe a noite por cima da luz que `iluminar` deixou. `noite` vai de 0 a 1.
+func escurecer(noite: float, ronda: Vector3) -> void:
+	_sol.light_color = _sol.light_color.lerp(LUAR, noite)
+	_sol.light_energy = lerpf(_sol.light_energy, 0.16, noite)
+	_ambiente.ambient_light_color = _ambiente.ambient_light_color.lerp(SOMBRA_NOITE, noite)
+	_ambiente.background_color = CEU.lerp(CEU_NOITE, noite)
+	for luz: OmniLight3D in [_lanterna, _luminaria]:
+		luz.visible = noite > 0.0
+		luz.light_energy = noite
+	_lanterna.position = ronda + Vector3(0.4, 1.5, 0.3)
+
+
+func _luz_da_noite(onde: Vector3, alcance: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.light_color = Color("ffc36b")
+	l.omni_range = alcance
+	l.position = onde
+	l.visible = false
+	add_child(l)
+	return l
+
+
 func _ready() -> void:
 	_montar_predio()
 
@@ -325,12 +354,14 @@ func _ready() -> void:
 	var ambiente := WorldEnvironment.new()
 	ambiente.environment = Environment.new()
 	ambiente.environment.background_mode = Environment.BG_COLOR
-	ambiente.environment.background_color = Color("9cc48f")
+	ambiente.environment.background_color = CEU
 	ambiente.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	ambiente.environment.ambient_light_color = Color("dfe6f2")
 	ambiente.environment.ambient_light_energy = 0.28
 	add_child(ambiente)
 	_ambiente = ambiente.environment
+	_lanterna = _luz_da_noite(Vector3.ZERO, 6.0)
+	_luminaria = _luz_da_noite(Vector3(-11.2, 1.7, 4.9), 5.0)
 	iluminar(0.0, "calmo")
 
 

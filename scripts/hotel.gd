@@ -8,9 +8,10 @@ signal fase_mudou
 ## Para as partículas: coracao, briga, limpo, estrela ou festa.
 signal brilhou(tipo: String, onde: Vector3)
 
-enum Fase { TITULO, PREPARAR, DIA, RESUMO }
+enum Fase { TITULO, PREPARAR, DIA, RESUMO, NOITE }
 
 const PASSO_MAXIMO := 1.0 / 30.0
+const VELOCIDADE_RONDA := 2.3
 
 var fase := Fase.TITULO
 var pausado := false
@@ -25,8 +26,13 @@ var som: Som
 var efeitos: Efeitos
 var jogador: Jogador
 var camera: Camera3D
+## Segundos passados da noite, até Regras.DURACAO_NOITE.
+var hora_da_noite := 0.0
 var _chegadas: Array[Dictionary] = []
-var _total_hospedes := 0
+## Quantos chegam hoje, sem contar quem dormiu no hotel.
+var _total_chegadas := 0
+## Até onde o jogador anda na ronda da noite.
+var _ronda := 0.0
 ## Objetivos cumpridos e níveis alcançados hoje, para o resumo.
 var _cumpridos: Array[Dictionary] = []
 var _niveis: Array[int] = []
@@ -78,6 +84,9 @@ func _registrar_teclas() -> void:
 func _unhandled_input(evento: InputEvent) -> void:
 	if evento.is_action_pressed("som"):
 		som.alternar_tudo()
+	elif fase == Fase.NOITE and (evento is InputEventKey or evento is InputEventMouseButton) and evento.is_pressed() and not evento.is_echo():
+		preparar()
+		return
 	if fase != Fase.DIA:
 		return
 	if evento.is_action_pressed("pausar"):
@@ -99,8 +108,31 @@ func _process(delta: float) -> void:
 	if fase == Fase.DIA and not pausado and not OS.has_feature("teste"):
 		jogador.comando = Input.get_vector("esquerda", "direita", "cima", "baixo")
 		avancar(delta)
-	mapa.iluminar(relogio / Regras.DURACAO_DIA if fase == Fase.DIA else 0.0, partida.evento() if fase in [Fase.DIA, Fase.PREPARAR] else "calmo")
+	elif fase == Fase.NOITE:
+		passar_noite(delta)
+	elif fase == Fase.PREPARAR:
+		_mover_hospedados(delta)
+	_iluminar()
 	_seguir_jogador(1.0 - exp(-8.0 * delta))
+
+
+func _iluminar() -> void:
+	var parte := 0.0
+	var noite := 0.0
+	# O dia já virou no resumo, então o tempo de amanhã só aparece depois da meia-noite.
+	var amanha := fase == Fase.PREPARAR
+	match fase:
+		Fase.DIA:
+			parte = relogio / Regras.DURACAO_DIA
+		Fase.RESUMO:
+			parte = 1.0
+		Fase.NOITE:
+			var hora := hora_da_noite / Regras.DURACAO_NOITE
+			amanha = hora > 0.5
+			parte = 0.0 if amanha else 1.0
+			noite = smoothstep(0.0, 0.2, hora) * (1.0 - smoothstep(0.82, 1.0, hora))
+	mapa.iluminar(parte, partida.evento() if amanha or fase == Fase.DIA else "calmo")
+	mapa.escurecer(noite, jogador.position)
 
 
 func _seguir_jogador(peso: float) -> void:
@@ -133,7 +165,65 @@ func continuar_jogo() -> void:
 func preparar() -> void:
 	_limpar_dia()
 	mapa.atualizar(partida)
+	_acomodar(partida.hospedes())
 	_mudar_fase(Fase.PREPARAR)
+
+
+## Depois do resumo: quem fica dorme no seu espaço, e o jogador faz a ronda com a lanterna.
+func anoitecer() -> void:
+	_limpar_dia()
+	_acomodar(partida.hospedes())
+	var ultimo := -1
+	var primeiro := partida.espacos
+	for p in pets:
+		p.dormindo = true
+		primeiro = mini(primeiro, p.espaco)
+		ultimo = maxi(ultimo, p.espaco)
+	_ronda = Mapa.centro_espaco(ultimo if ultimo >= 0 else 1).x
+	jogador.position = Vector3(Mapa.centro_espaco(maxi(0, primeiro - 1) if ultimo >= 0 else 0).x, 0, Mapa.CORREDOR + 0.4)
+	hora_da_noite = 0.0
+	_mudar_fase(Fase.NOITE)
+
+
+## Só enfeita: o jogo já foi salvo no fim do dia, e pular a noite não muda nada.
+func passar_noite(delta: float) -> void:
+	hora_da_noite += delta
+	var falta := _ronda - jogador.position.x
+	if absf(falta) > 0.1:
+		jogador.andar(Vector3(signf(falta), 0, 0), minf(VELOCIDADE_RONDA, absf(falta) / maxf(delta, 0.001)), delta)
+	else:
+		jogador.andar(Vector3.ZERO, 0.0, delta)
+	_mover_hospedados(delta)
+	if hora_da_noite >= Regras.DURACAO_NOITE:
+		preparar()
+
+
+## Põe nos seus espaços os hóspedes que dormiram no hotel. Devolve os que ainda vão chegar.
+func _acomodar(hospedes: Array[Dictionary]) -> Array[Dictionary]:
+	for p in pets:
+		p.queue_free()
+	pets.clear()
+	var chegam: Array[Dictionary] = []
+	for h in hospedes:
+		if h.dia_da_estadia == 1:
+			chegam.append(h)
+			continue
+		var p := Pet.criar(h)
+		p.satisfacao = h.satisfacao
+		p.espaco = h.espaco
+		p.lugar = Pet.Lugar.ESPACO
+		p.position = Mapa.ponto_do_espaco(h.espaco, Mapa.PARADA.cama)
+		# Acordam um de cada vez, no mesmo ritmo das chegadas.
+		p.tempo = -Regras.INTERVALO_CHEGADA * pets.size()
+		pets.append(p)
+		add_child(p)
+	return chegam
+
+
+func _mover_hospedados(delta: float) -> void:
+	for p in pets:
+		p.mover(delta)
+	mapa.arrumar_espacos(pets, [jogador] as Array[Pessoa], delta)
 
 
 func abrir_hotel() -> void:
@@ -143,8 +233,11 @@ func abrir_hotel() -> void:
 	_niveis.clear()
 	_servicos.clear()
 	_desafio_perdido = false
-	_chegadas = partida.hospedes()
-	_total_hospedes = _chegadas.size()
+	_chegadas = _acomodar(partida.hospedes())
+	if partida.evento() == "chuva":
+		for p in pets:
+			p._sujeiras.append(Regras.SUJEIRA_CHUVA)
+	_total_chegadas = _chegadas.size()
 	for funcao in partida.funcionarios:
 		var f := Funcionario.new()
 		f.funcao = funcao
@@ -217,12 +310,27 @@ func encerrar_dia() -> void:
 		"cumpridos": _cumpridos.duplicate(), "niveis": _niveis.duplicate(), "fiscal": fiscal, "amigos": amigos,
 		"servicos": _servicos.duplicate(), "clinica": da_clinica, "desafio": desafio, "qual_desafio": partida.desafio(),
 		"enfeites": partida.enfeites().filter(func(e: String) -> bool: return not e in enfeites)}
+	_hospedar_quem_fica()
+	resumo.dormem = partida.hospedados.map(func(h: Dictionary) -> String: return h.nome)
 	partida.dia += 1
 	partida.desafio_aceito = false
 	resumo.salvo = partida.salvar()
 	som.agua(false)
 	som.tocar("fim" if _niveis.is_empty() else "nivel")
 	_mudar_fase(Fase.RESUMO)
+
+
+## Quem continua amanhã dorme no próprio espaço; quem ficou sem um ganha o primeiro que vagar.
+func _hospedar_quem_fica() -> void:
+	partida.hospedados.clear()
+	var ficam := pets.filter(func(p: Pet) -> bool: return Regras.dorme_no_hotel(p.hospede))
+	var usados := ficam.map(func(p: Pet) -> int: return p.espaco)
+	for p: Pet in ficam:
+		var espaco := p.espaco
+		if espaco < 0:
+			espaco = range(partida.espacos).filter(func(i: int) -> bool: return not i in usados)[0]
+			usados.append(espaco)
+		partida.hospedar(p.hospede, espaco, p.satisfacao)
 
 
 ## Se o desafio já não pode mais ser cumprido hoje. "Contentes" e "carinhoso" só se decidem no fim.
@@ -294,7 +402,7 @@ func _limpar_dia() -> void:
 
 func _passo(dt: float) -> void:
 	relogio += dt
-	while not _chegadas.is_empty() and relogio >= 1.0 + Regras.INTERVALO_CHEGADA * (_total_hospedes - _chegadas.size()):
+	while not _chegadas.is_empty() and relogio >= 1.0 + Regras.INTERVALO_CHEGADA * (_total_chegadas - _chegadas.size()):
 		_receber(_chegadas.pop_front())
 	jogador.passo(dt)
 	efeitos.passo(dt)
@@ -333,14 +441,17 @@ func _receber(hospede: Dictionary) -> void:
 		p.satisfacao += 7.0
 	if partida.evento() == "chuva":
 		p._sujeiras.append(Regras.SUJEIRA_CHUVA)
-	p.vaga = Mapa.vaga_recepcao(_total_hospedes - _chegadas.size() - 1)
+	p.vaga = Mapa.vaga_recepcao(_total_chegadas - _chegadas.size() - 1)
 	p.position = Mapa.PORTA
 	efeitos.trazer(p)
 	pets.append(p)
 	add_child(p)
 	som.tocar("sino")
 	som.voz_do_pet(p)
-	avisar("%s%s %s" % [hospede.nome, " (VIP)" if hospede.vip else "", "voltou para ver você!" if hospede.coracoes > 0 else "chegou à recepção"])
+	var chegou := "voltou para ver você!" if hospede.coracoes > 0 else "chegou à recepção"
+	if hospede.dias > 1:
+		chegou = "%s para ficar %d dias" % ["voltou" if hospede.coracoes > 0 else "chegou", hospede.dias]
+	avisar("%s%s %s" % [hospede.nome, " (VIP)" if hospede.vip else "", chegou])
 
 
 func _incomodos(p: Pet) -> float:
@@ -395,8 +506,8 @@ func _sujar(p: Pet) -> void:
 	var s := Node3D.new()
 	var lado := Vector3(randf_range(-0.6, 0.6), 0, randf_range(0.6, 1.0))
 	var lugar := Vector3(p.position.x, 0, p.position.z) + lado
-	if lugar.x < Mapa.AREA.position.x - 1.0:
-		lugar.z = minf(lugar.z, 4.0)  # Nunca atrás da banheira ou do balcão.
+	if lugar.x < Mapa.PAREDE_AREA:
+		lugar.z = minf(lugar.z, 4.0)  # Nunca atrás da banheira, da mesa da clínica ou do balcão.
 	s.position = mapa.corrigir(lugar, 0.3)
 	if randf() < 0.5:
 		Formas.cilindro(s, 0.38, 0.38, 0.02, Vector3(0, 0.05, 0), Color("e8d44d"))

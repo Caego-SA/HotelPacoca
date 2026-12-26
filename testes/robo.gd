@@ -41,7 +41,9 @@ func _process(_delta: float) -> void:
 				print("ROBO terminou")
 				set_process(false)
 			else:
-				hotel.preparar()
+				hotel.anoitecer()
+		Hotel.Fase.NOITE:
+			hotel.passar_noite(1.0)
 
 
 func comprar() -> void:

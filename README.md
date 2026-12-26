@@ -18,6 +18,10 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 | Esc ou P | Pausar |
 | M | Ligar ou desligar o som |
 
+## Noites e estadias longas
+
+Do dia 2 em diante, alguns cães ficam de 2 a 4 dias. Eles pagam uma diária por dia, dormem no próprio espaço e acordam com novos pedidos, sem passar pela recepção. Entre um dia e o seguinte, o hotel escurece e o jogador faz a ronda com uma lanterna; qualquer tecla ou clique adianta o amanhecer. O jogo é salvo no fim do dia, antes da noite.
+
 ## Depois do nível 10
 
 O hotel continua a crescer até o nível 20. A clínica veterinária (nível 11) traz as vacinas e, com novas compras, pets doentes, emergências com tempo contado e um veterinário para contratar. Um pet doente contamina, na área comum, quem não está com a vacina em dia. A partir do nível 12, cada dia oferece um desafio com aposta e prêmio.

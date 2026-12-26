@@ -24,6 +24,10 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if hotel.fase == Hotel.Fase.NOITE:
+		for p in hotel.pets:
+			_desenhar_sono(p)
+		return
 	if hotel.fase != Hotel.Fase.DIA:
 		return
 	for p in hotel.pets:
@@ -39,6 +43,14 @@ func _draw() -> void:
 
 func _na_tela(n: Node3D, altura: float) -> Vector2:
 	return hotel.camera.unproject_position(n.global_position + Vector3(0, altura, 0))
+
+
+## Letras "z" que sobem e somem sobre quem dorme.
+func _desenhar_sono(p: Pet) -> void:
+	for i in 3:
+		var t := fposmod(hotel.hora_da_noite / 2.4 + i / 3.0 + p.espaco * 0.17, 1.0)
+		var c := _na_tela(p, 0.9) + Vector2(12 + 22 * t, -58 * t)
+		_escrever(c, "z", 18 + int(14 * t), Color(1, 0.96, 0.85, sin(t * PI)))
 
 
 func _desenhar_pet(p: Pet) -> void:

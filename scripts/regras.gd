@@ -7,6 +7,18 @@ const INTERVALO_CHEGADA := 16.0
 const HOSPEDES_NO_PRIMEIRO_DIA := 2
 const DIA_ESPECIAIS := 3
 
+## Estadias: quem não está em CHANCE_ESTADIA passa só um dia. Os outros sorteiam, com essa
+## chance, uma estadia de 2 dias até ESTADIA_MAXIMA, e dormem no hotel.
+const DIA_ESTADIAS := 2
+const CHANCE_ESTADIA := {"cao": 0.5}
+const ESTADIA_MAXIMA := 4
+## Parte dos espaços que as estadias longas podem ocupar, para sempre chegar gente nova.
+const PARTE_ESTADIAS := 0.5
+## Quanto a noite de sono aproxima a satisfação do hóspede da inicial.
+const DESCANSO_NOITE := 0.5
+## Segundos que a noite dura na tela.
+const DURACAO_NOITE := 8.0
+
 const MOEDAS_INICIAIS := 200
 const ESPACOS_INICIAIS := 4
 const ESPACOS_MAXIMO := 8
@@ -71,7 +83,7 @@ const REPUTACAO_FISCAL := 3
 ## Segundos depois da chegada em que cada pet suja de novo nos dias de chuva.
 const SUJEIRA_CHUVA := 220.0
 
-## Amizade: um coração por estadia muito satisfeita, e outro para quem ganhou todos os carinhos.
+## Amizade: um coração por dia muito satisfeito, e outro para quem ganhou todos os carinhos.
 const CORACOES_MAXIMO := 5
 const CARINHOS_POR_DIA := 3
 const PAUSA_CARINHO := 30.0
@@ -111,7 +123,7 @@ const TEMPO_CONTAGIO := 10.0
 const DESAFIOS := {
 	"paz": {"nome": "Nenhuma briga hoje", "aposta": 100, "premio": 250, "reputacao": 4},
 	"pontual": {"nome": "Nenhum pedido espera mais de 1 minuto", "aposta": 200, "premio": 600, "reputacao": 8},
-	"contentes": {"nome": "Todos os pets saem com 80 ou mais", "aposta": 150, "premio": 400, "reputacao": 6},
+	"contentes": {"nome": "Todos os pets terminam o dia com 80 ou mais", "aposta": 150, "premio": 400, "reputacao": 6},
 	"sozinho": {"nome": "Um dia sem funcionários", "aposta": 200, "premio": 600, "reputacao": 8},
 	"carinhoso": {"nome": "Todos os carinhos em 5 pets", "aposta": 150, "premio": 400, "reputacao": 6},
 }
@@ -203,10 +215,11 @@ static func _ordem_eventos(semente: int, ciclo: int) -> Array:
 
 ## Os hóspedes dependem só da semente, do dia e dos clientes: recarregar a página não os troca.
 ## `clientes` guarda quem já veio, pelo nome: o mesmo nome é sempre o mesmo pet.
-static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := false, clientes := {}) -> Array[Dictionary]:
+## `no_hotel` traz os nomes de quem dormiu no hotel e por isso não pode chegar de novo.
+static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := false, clientes := {}, no_hotel := []) -> Array[Dictionary]:
 	var sorteio := RandomNumberGenerator.new()
 	sorteio.seed = hash([semente, dia])
-	var nomes := NOMES.duplicate()
+	var nomes := NOMES.filter(func(n: String) -> bool: return not n in no_hotel)
 	var lista: Array[Dictionary] = []
 	for i in quantidade:
 		var nome: String = nomes.pop_at(sorteio.randi_range(0, nomes.size() - 1))
@@ -229,32 +242,70 @@ static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := f
 		var cliente: Dictionary = clientes.get(nome, {})
 		temperamento = cliente.get("temperamento", temperamento)
 		especial = cliente.get("especial", especial)
-		var pedidos: Array[Dictionary] = [
-			_pedido("comida", sorteio.randf_range(10, 25)),
-			_pedido("banho", sorteio.randf_range(40, 130)),
-			_pedido("brincar", sorteio.randf_range(40, 130)),
-			_pedido("comida", sorteio.randf_range(150, 200)),
-		]
-		if especial == "remedio":
-			pedidos.append(_pedido("remedio", sorteio.randf_range(30, 150)))
-		var sujeiras: Array[float] = [sorteio.randf_range(30, 120)]
-		if sorteio.randf() < 0.5:
-			sujeiras.append(sorteio.randf_range(130, 210))
+		var rotina := _rotina(sorteio, especial)
 		var especie := "cao" if sorteio.randf() < 0.5 else "gato"
 		var pelo := sorteio.randi_range(0, 4)
+		especie = cliente.get("especie", especie)
 		lista.append({
 			"nome": nome,
 			"visitas": cliente.get("visitas", 0),
 			"coracoes": cliente.get("coracoes", 0),
-			"especie": cliente.get("especie", especie),
+			"especie": especie,
 			"temperamento": temperamento,
 			"especial": especial,
 			"pelo": cliente.get("pelo", pelo),
 			"vip": sorteio.randf() < CHANCE_VIP and com_vip,
-			"pedidos": pedidos,
-			"sujeiras": sujeiras,
+			"pedidos": rotina.pedidos,
+			"sujeiras": rotina.sujeiras,
+			"dias": _dias_de_estadia(semente, dia, i, especie),
+			"dia_da_estadia": 1,
 		})
 	return lista
+
+
+## O que um pet pede e suja em um dia, com as horas contadas da chegada ou do amanhecer.
+static func _rotina(sorteio: RandomNumberGenerator, especial: String) -> Dictionary:
+	var pedidos: Array[Dictionary] = [
+		_pedido("comida", sorteio.randf_range(10, 25)),
+		_pedido("banho", sorteio.randf_range(40, 130)),
+		_pedido("brincar", sorteio.randf_range(40, 130)),
+		_pedido("comida", sorteio.randf_range(150, 200)),
+	]
+	if especial == "remedio":
+		pedidos.append(_pedido("remedio", sorteio.randf_range(30, 150)))
+	var sujeiras: Array[float] = [sorteio.randf_range(30, 120)]
+	if sorteio.randf() < 0.5:
+		sujeiras.append(sorteio.randf_range(130, 210))
+	return {"pedidos": pedidos, "sujeiras": sujeiras}
+
+
+## Um sorteio à parte, para as estadias não mudarem quem chega nem o que pede.
+static func _dias_de_estadia(semente: int, dia: int, i: int, especie: String) -> int:
+	var sorteio := RandomNumberGenerator.new()
+	sorteio.seed = hash([semente, dia, i, "estadia"])
+	if dia < DIA_ESTADIAS or sorteio.randf() >= CHANCE_ESTADIA.get(especie, 0.0):
+		return 1
+	return sorteio.randi_range(2, ESTADIA_MAXIMA)
+
+
+## O hóspede que dormiu no hotel, com a rotina de um novo dia.
+static func acordar(hospedado: Dictionary, semente: int, dia: int, clientes := {}) -> Dictionary:
+	var sorteio := RandomNumberGenerator.new()
+	sorteio.seed = hash([semente, dia, hospedado.nome, "acordar"])
+	var h := hospedado.duplicate()
+	h.merge(_rotina(sorteio, h.especial))
+	var cliente: Dictionary = clientes.get(h.nome, {})
+	h.visitas = cliente.get("visitas", 0)
+	h.coracoes = cliente.get("coracoes", 0)
+	return h
+
+
+static func dorme_no_hotel(hospede: Dictionary) -> bool:
+	return hospede.dia_da_estadia < hospede.dias
+
+
+static func satisfacao_ao_acordar(satisfacao: float) -> int:
+	return roundi(lerpf(satisfacao, SATISFACAO_INICIAL, DESCANSO_NOITE))
 
 
 ## Acrescenta aos hóspedes do dia o que eles precisam da clínica, conforme o que ela oferece.
