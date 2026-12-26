@@ -2,11 +2,11 @@ class_name Funcionario
 extends Pessoa
 ## Segue uma lista de passos para a sua função e, sem trabalho, volta ao posto.
 
-const MODELOS := {"veterinario": "medical_female_01", "tratador": "male_adult_04", "banhista": "gardener_male_01", "monitor": "female_adult_03", "limpeza": "construction_male_02"}
+const MODELOS := {"adestrador": "male_adult_01", "veterinario": "medical_female_01", "tratador": "male_adult_04", "banhista": "gardener_male_01", "monitor": "female_adult_03", "limpeza": "construction_male_02"}
 const POSTOS := {
 	"tratador": Vector3(-4, 0, -1.5), "banhista": Vector3(-3, 0, 3.6),
 	"monitor": Vector3(3.2, 0, 2.5), "limpeza": Vector3(1.0, 0, -1.0),
-	"veterinario": Vector3(2.45, 0, 3.6),
+	"veterinario": Vector3(2.45, 0, 3.6), "adestrador": Vector3(14.9, 0, -3.6),
 }
 
 var funcao := ""
@@ -17,6 +17,8 @@ var _plano: Array[Dictionary] = []
 
 func _ready() -> void:
 	vestir(MODELOS[funcao])
+	if funcao == "adestrador":
+		Personagens.bone(self, Color("2f6fb5"))
 	fator_tempo = Regras.FATOR_FUNCIONARIO
 	position = POSTOS[funcao]
 
@@ -63,7 +65,7 @@ func passo(dt: float) -> void:
 			else:
 				_plano.pop_front()
 		"area":
-			if guiando == null or not hotel.soltar_na_area(self):
+			if guiando == null or not hotel.soltar_na_area(self, p.area):
 				_desistir()
 			else:
 				_plano.pop_front()
@@ -125,6 +127,13 @@ func _planejar() -> Array[Dictionary]:
 						{"faz": "ir_alvo"}, {"faz": "guiar"}, {"faz": "ir", "ponto": Mapa.PONTO_CLINICA},
 						{"faz": "cuidar", "tipo": tipo}, {"faz": "ir", "ponto": _entrada(alvo)}, {"faz": "espaco"},
 					]
+		"adestrador":
+			alvo = _mais_urgente("aula", func(_p: Pet) -> bool: return true)
+			if alvo != null:
+				return [
+					{"faz": "ir_alvo"}, {"faz": "guiar"}, {"faz": "ir", "ponto": Mapa.PONTO_AULA},
+					{"faz": "cuidar", "tipo": "aula"}, {"faz": "ir", "ponto": _entrada(alvo)}, {"faz": "espaco"},
+				]
 		"monitor":
 			return _planejar_monitor()
 		"limpeza":
@@ -139,21 +148,20 @@ func _planejar() -> Array[Dictionary]:
 
 
 func _planejar_monitor() -> Array[Dictionary]:
-	var na_area := hotel.pets_na_area()
+	var na_area: Array[Pet] = []
+	for i in hotel.areas():
+		na_area.append_array(hotel.pets_na_area(i))
 	# Primeiro os que se estranham; depois quem já brincou e pode voltar.
 	for em_conflito in [true, false]:
 		for p in na_area:
 			if p.espaco >= 0 and _livre(p) and (p.rival != null if em_conflito else not p.pendente("brincar")):
 				alvo = p
 				return [{"faz": "ir_alvo"}, {"faz": "guiar"}, {"faz": "ir", "ponto": _entrada(p)}, {"faz": "espaco"}]
-	if na_area.size() >= hotel.limite_area():
-		return []
-	alvo = _mais_urgente("brincar", func(p: Pet) -> bool:
-		return not p.doente() and na_area.all(func(q: Pet) -> bool: return not Regras.se_estranham(p.hospede, q.hospede)))
+	alvo = _mais_urgente("brincar", func(p: Pet) -> bool: return not p.doente() and hotel.area_para(p) >= 0)
 	if alvo == null:
 		return []
-	var meio := Mapa.AREA.get_center()
-	return [{"faz": "ir_alvo"}, {"faz": "guiar"}, {"faz": "ir", "ponto": Vector3(meio.x - 2.5, 0, meio.y)}, {"faz": "area"}]
+	var area := hotel.area_para(alvo)
+	return [{"faz": "ir_alvo"}, {"faz": "guiar"}, {"faz": "ir", "ponto": Mapa.ENTRADA_AREA[area]}, {"faz": "area", "area": area}]
 
 
 func _mais_urgente(tipo: String, serve: Callable) -> Pet:

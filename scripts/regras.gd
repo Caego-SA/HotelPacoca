@@ -7,25 +7,37 @@ const INTERVALO_CHEGADA := 16.0
 const HOSPEDES_NO_PRIMEIRO_DIA := 2
 const DIA_ESPECIAIS := 3
 
+## Estadias: quem não está em CHANCE_ESTADIA passa só um dia. Os outros sorteiam, com essa
+## chance, uma estadia de 2 dias até ESTADIA_MAXIMA, e dormem no hotel.
+const DIA_ESTADIAS := 2
+const CHANCE_ESTADIA := {"cao": 0.5}
+const ESTADIA_MAXIMA := 4
+## Parte dos espaços que as estadias longas podem ocupar, para sempre chegar gente nova.
+const PARTE_ESTADIAS := 0.5
+## Quanto a noite de sono aproxima a satisfação do hóspede da inicial.
+const DESCANSO_NOITE := 0.5
+## Segundos que a noite dura na tela.
+const DURACAO_NOITE := 8.0
+
 const MOEDAS_INICIAIS := 200
 const ESPACOS_INICIAIS := 4
 const ESPACOS_MAXIMO := 8
 const FUNCIONARIOS_MAXIMO := 2
 const LIMITE_AREA := 3
 
-const PRECO_SUPRIMENTO := {"racao": 5, "racao_especial": 10, "xampu": 5, "petisco": 6, "vacina": 15, "kit": 25}
+const PRECO_SUPRIMENTO := {"racao": 5, "racao_especial": 10, "xampu": 5, "petisco": 6, "sementes": 5, "vacina": 15, "kit": 25}
 const PRECO_DIVISORIA := 80
 const PRECO_COMEDOURO := 200
 const PRECO_ESPACO := 250
 
-const DIARIA := {"cao": 60, "gato": 50}
+const DIARIA := {"cao": 60, "gato": 50, "passaro": 70, "hamster": 60}
 const ADICIONAL_ESPECIAL := 15
 const FATOR_VIP := 2.0
 const CHANCE_VIP := 0.2
 
 const SATISFACAO_INICIAL := 70.0
 const GANHO := {"comida": 8.0, "banho": 10.0, "brincar": 10.0, "remedio": 5.0, "petisco": 12.0, "carinho": 4.0,
-	"vacina": 3.0, "tratamento": 10.0, "emergencia": 15.0}
+	"vacina": 3.0, "tratamento": 10.0, "emergencia": 15.0, "aula": 8.0}
 const GANHO_BRINCAR_BRINCALHAO := 18.0
 const TOLERANCIA_PEDIDO := 35.0
 const PERDA_PEDIDO := 0.12
@@ -48,7 +60,7 @@ const PAUSA_CONFLITO := 12.0
 const TEMPO_BRINCAR := 12.0
 
 const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2,
-	"vacina": 2.5, "tratamento": 5.0, "emergencia": 5.0}
+	"vacina": 2.5, "tratamento": 5.0, "emergencia": 5.0, "aula": 7.0}
 const FATOR_FUNCIONARIO := 1.6
 const VELOCIDADE_JOGADOR := 4.5
 const FATOR_TENIS := 1.25
@@ -71,7 +83,7 @@ const REPUTACAO_FISCAL := 3
 ## Segundos depois da chegada em que cada pet suja de novo nos dias de chuva.
 const SUJEIRA_CHUVA := 220.0
 
-## Amizade: um coração por estadia muito satisfeita, e outro para quem ganhou todos os carinhos.
+## Amizade: um coração por dia muito satisfeito, e outro para quem ganhou todos os carinhos.
 const CORACOES_MAXIMO := 5
 const CARINHOS_POR_DIA := 3
 const PAUSA_CARINHO := 30.0
@@ -93,8 +105,8 @@ const SERVICOS := {
 	"tratamento": {"suprimento": "kit", "valor": 90, "reputacao": 1, "acao": "Tratar %s"},
 	"emergencia": {"suprimento": "kit", "valor": 160, "reputacao": 2, "acao": "Socorrer %s"},
 }
-## Suprimentos que só a clínica usa, e a compra que os põe à venda.
-const SUPRIMENTO_EXIGE := {"vacina": "clinica", "kit": "tratamento"}
+## Suprimentos que dependem de uma compra: qualquer uma da lista os põe à venda.
+const SUPRIMENTO_EXIGE := {"vacina": ["clinica"], "kit": ["tratamento"], "sementes": ["viveiro", "toca"]}
 ## Dias até a vacina vencer. Quem está em dia adoece menos e não pega doença dos outros.
 const VALIDADE_VACINA := 10
 const VACINAS_POR_DIA := 3
@@ -107,16 +119,37 @@ const PERDA_EMERGENCIA := 25.0
 ## Segundos com um doente na área comum até o outro pet adoecer.
 const TEMPO_CONTAGIO := 10.0
 
+## Escola de adestramento: cada aula ensina um truque e é paga à parte. No último, o pet se forma
+## e não se estranha com mais ninguém. Depois disso ele só treina de vez em quando.
+const TRUQUES := ["sentar", "dar a pata", "rolar"]
+const ESPECIES_NA_ESCOLA := ["cao", "gato"]
+const VALOR_AULA := 45
+const REPUTACAO_AULA := 1
+const PREMIO_FORMATURA := 120
+const AULAS_POR_DIA := 3
+const CHANCE_AULA := 0.6
+const CHANCE_AULA_FORMADO := 0.2
+
 ## Desafio do dia: o jogador aposta antes de abrir e recebe o prêmio se cumprir.
 const DESAFIOS := {
 	"paz": {"nome": "Nenhuma briga hoje", "aposta": 100, "premio": 250, "reputacao": 4},
 	"pontual": {"nome": "Nenhum pedido espera mais de 1 minuto", "aposta": 200, "premio": 600, "reputacao": 8},
-	"contentes": {"nome": "Todos os pets saem com 80 ou mais", "aposta": 150, "premio": 400, "reputacao": 6},
+	"contentes": {"nome": "Todos os pets terminam o dia com 80 ou mais", "aposta": 150, "premio": 400, "reputacao": 6},
 	"sozinho": {"nome": "Um dia sem funcionários", "aposta": 200, "premio": 600, "reputacao": 8},
 	"carinhoso": {"nome": "Todos os carinhos em 5 pets", "aposta": 150, "premio": 400, "reputacao": 6},
 }
 const ESPERA_PONTUAL := 60.0
 const PETS_CARINHOSO := 5
+
+## Bichos que só chegam depois da compra que prepara os espaços para eles.
+## Os nomes são à parte, para caberem no álbum mesmo de quem já conheceu todos os cães e gatos.
+const ESPECIES_NOVAS := {
+	"passaro": {"item": "viveiro", "nomes": ["Piu", "Kiwi", "Tico", "Canela", "Assobio", "Manga", "Pitico", "Céu", "Girassol", "Pena"]},
+	"hamster": {"item": "toca", "nomes": ["Bolota", "Amendoim", "Pompom", "Faísca", "Rolinho", "Migalha", "Pitoco", "Avelã", "Cookie", "Noz"]},
+}
+## Chance de cada hóspede do dia ser de uma espécie nova, e quantos dela podem vir no mesmo dia.
+const CHANCE_ESPECIE_NOVA := 0.2
+const ESPECIE_NOVA_POR_DIA := 2
 
 const FUNCIONARIOS := {
 	"tratador": {"nome": "Tratador", "salario": 40, "faz": "serve comida"},
@@ -124,22 +157,28 @@ const FUNCIONARIOS := {
 	"monitor": {"nome": "Monitor", "salario": 50, "faz": "leva para brincar e separa"},
 	"limpeza": {"nome": "Auxiliar de limpeza", "salario": 40, "faz": "limpa xixi e cocô"},
 	"veterinario": {"nome": "Veterinário", "salario": 90, "faz": "atende na clínica", "exige": "clinica"},
+	"adestrador": {"nome": "Adestrador", "salario": 80, "faz": "dá aulas na escola", "exige": "adestramento"},
 }
 
 ## Compras únicas. Cada uma aparece na loja quando o hotel chega ao nível.
-## `exige` é o item que precisa ser comprado antes.
+## `exige` é o item que precisa ser comprado antes. `anexo` põe o item na parte de expansão da loja.
 const ITENS := {
 	"tenis": {"nome": "Tênis confortável", "faz": "você anda 25% mais rápido", "preco": 100, "nivel": 3},
 	"banheira": {"nome": "Banheira melhor", "faz": "banho na metade do tempo", "preco": 150, "nivel": 4},
 	"caminhas": {"nome": "Caminhas macias", "faz": "nos espaços, a satisfação cai mais devagar", "preco": 180, "nivel": 5},
+	"viveiro": {"nome": "Viveiro para pássaros", "faz": "chegam pássaros, com diária de 70 moedas", "preco": 300, "nivel": 6},
 	"tunel": {"nome": "Túnel de brincar", "faz": "brincadeira na metade do tempo", "preco": 200, "nivel": 7},
 	"vasos": {"nome": "Vasos de plantas", "faz": "a gorjeta sobe de 20% para 30%", "preco": 220, "nivel": 7},
 	"musica": {"nome": "Música calma", "faz": "mais tempo para separar os pets", "preco": 200, "nivel": 8},
+	"terreno": {"nome": "Terreno ao lado", "faz": "abre espaço para os anexos e dá mais 1 vaga de funcionário", "preco": 800, "nivel": 8, "anexo": true},
+	"adestramento": {"nome": "Escola de adestramento", "faz": "pets pedem aulas de 45 moedas, e quem se forma não briga mais", "preco": 1000, "nivel": 9, "exige": "terreno", "anexo": true},
 	"fonte": {"nome": "Fonte de água", "faz": "os pets já chegam mais felizes", "preco": 350, "nivel": 9},
+	"toca": {"nome": "Toca para hamsters", "faz": "chegam hamsters, que não precisam de banho", "preco": 400, "nivel": 9},
 	"estatua": {"nome": "Estátua dourada", "faz": "todas as diárias sobem 10%", "preco": 700, "nivel": 10},
 	"clinica": {"nome": "Clínica veterinária", "faz": "pets pedem vacina, e cada uma rende 45 moedas", "preco": 1000, "nivel": 11},
+	"parque": {"nome": "Parque dos pets", "faz": "um segundo lugar para brincar, longe da área comum", "preco": 2000, "nivel": 12, "exige": "terreno", "anexo": true},
 	"tratamento": {"nome": "Sala de tratamento", "faz": "chegam pets doentes, e cada cura rende 90 moedas", "preco": 1800, "nivel": 13, "exige": "clinica"},
-	"sala_equipe": {"nome": "Sala da equipe", "faz": "você pode ter 3 funcionários", "preco": 2500, "nivel": 15},
+	"sala_equipe": {"nome": "Sala da equipe", "faz": "mais 1 vaga de funcionário", "preco": 2500, "nivel": 15},
 	"pronto_socorro": {"nome": "Pronto-socorro", "faz": "emergências com tempo contado, 160 moedas cada", "preco": 3000, "nivel": 16, "exige": "tratamento"},
 	"equipamento": {"nome": "Equipamento moderno", "faz": "atendimento na clínica na metade do tempo", "preco": 3000, "nivel": 17, "exige": "clinica"},
 	"purificador": {"nome": "Purificador de ar", "faz": "doença não passa mais na área comum", "preco": 3500, "nivel": 18, "exige": "tratamento"},
@@ -150,7 +189,7 @@ const ITENS := {
 ## Nível em que o resto é liberado. O que não está aqui nem em ITENS vale desde o começo.
 const NIVEL_DE := {
 	"petisco": 2, "limpeza": 2, "espaco": 3, "tratador": 4, "vip": 5,
-	"comedouro": 6, "banhista": 6, "monitor": 8, "desafio": 12, "veterinario": 14,
+	"comedouro": 6, "banhista": 6, "monitor": 8, "adestrador": 10, "desafio": 12, "veterinario": 14,
 }
 const NOME_LIBERADO := {
 	"petisco": "Petiscos", "espaco": "Novos espaços", "vip": "Hóspedes VIP", "comedouro": "Comedouro automático",
@@ -164,11 +203,11 @@ const PREMIO_NIVEL := 100
 const REPUTACAO_CONTENTE := 2
 const REPUTACAO_SATISFEITO := 1
 
-const NOME_ESPECIE := {"cao": "cão", "gato": "gato"}
+const NOME_ESPECIE := {"cao": "cão", "gato": "gato", "passaro": "pássaro", "hamster": "hamster"}
 const NOME_TEMPERAMENTO := {"calmo": "calmo", "brincalhao": "brincalhão", "territorial": "territorial"}
 const NOME_ESPECIAL := {"": "", "remedio": "remédio", "dieta": "dieta especial"}
 const NOME_PEDIDO := {"comida": "comida", "banho": "banho", "brincar": "brincar", "remedio": "remédio",
-	"vacina": "vacina", "tratamento": "tratamento", "emergencia": "socorro urgente"}
+	"vacina": "vacina", "tratamento": "tratamento", "emergencia": "socorro urgente", "aula": "aula"}
 
 const NOMES := [
 	"Thor", "Mel", "Luna", "Bidu", "Nina", "Fred", "Amora", "Simba", "Pipoca", "Tobias",
@@ -203,10 +242,11 @@ static func _ordem_eventos(semente: int, ciclo: int) -> Array:
 
 ## Os hóspedes dependem só da semente, do dia e dos clientes: recarregar a página não os troca.
 ## `clientes` guarda quem já veio, pelo nome: o mesmo nome é sempre o mesmo pet.
-static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := false, clientes := {}) -> Array[Dictionary]:
+## `no_hotel` traz os nomes de quem dormiu no hotel e por isso não pode chegar de novo.
+static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := false, clientes := {}, no_hotel := []) -> Array[Dictionary]:
 	var sorteio := RandomNumberGenerator.new()
 	sorteio.seed = hash([semente, dia])
-	var nomes := NOMES.duplicate()
+	var nomes := NOMES.filter(func(n: String) -> bool: return not n in no_hotel)
 	var lista: Array[Dictionary] = []
 	for i in quantidade:
 		var nome: String = nomes.pop_at(sorteio.randi_range(0, nomes.size() - 1))
@@ -229,32 +269,134 @@ static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := f
 		var cliente: Dictionary = clientes.get(nome, {})
 		temperamento = cliente.get("temperamento", temperamento)
 		especial = cliente.get("especial", especial)
-		var pedidos: Array[Dictionary] = [
-			_pedido("comida", sorteio.randf_range(10, 25)),
-			_pedido("banho", sorteio.randf_range(40, 130)),
-			_pedido("brincar", sorteio.randf_range(40, 130)),
-			_pedido("comida", sorteio.randf_range(150, 200)),
-		]
-		if especial == "remedio":
-			pedidos.append(_pedido("remedio", sorteio.randf_range(30, 150)))
-		var sujeiras: Array[float] = [sorteio.randf_range(30, 120)]
-		if sorteio.randf() < 0.5:
-			sujeiras.append(sorteio.randf_range(130, 210))
+		var rotina := _rotina(sorteio, especial)
 		var especie := "cao" if sorteio.randf() < 0.5 else "gato"
 		var pelo := sorteio.randi_range(0, 4)
+		especie = cliente.get("especie", especie)
 		lista.append({
 			"nome": nome,
 			"visitas": cliente.get("visitas", 0),
 			"coracoes": cliente.get("coracoes", 0),
-			"especie": cliente.get("especie", especie),
+			"especie": especie,
 			"temperamento": temperamento,
 			"especial": especial,
 			"pelo": cliente.get("pelo", pelo),
 			"vip": sorteio.randf() < CHANCE_VIP and com_vip,
-			"pedidos": pedidos,
-			"sujeiras": sujeiras,
+			"pedidos": rotina.pedidos,
+			"sujeiras": rotina.sujeiras,
+			"dias": _dias_de_estadia(semente, dia, i, especie),
+			"dia_da_estadia": 1,
 		})
 	return lista
+
+
+## O que um pet pede e suja em um dia, com as horas contadas da chegada ou do amanhecer.
+static func _rotina(sorteio: RandomNumberGenerator, especial: String) -> Dictionary:
+	var pedidos: Array[Dictionary] = [
+		_pedido("comida", sorteio.randf_range(10, 25)),
+		_pedido("banho", sorteio.randf_range(40, 130)),
+		_pedido("brincar", sorteio.randf_range(40, 130)),
+		_pedido("comida", sorteio.randf_range(150, 200)),
+	]
+	if especial == "remedio":
+		pedidos.append(_pedido("remedio", sorteio.randf_range(30, 150)))
+	var sujeiras: Array[float] = [sorteio.randf_range(30, 120)]
+	if sorteio.randf() < 0.5:
+		sujeiras.append(sorteio.randf_range(130, 210))
+	return {"pedidos": pedidos, "sujeiras": sujeiras}
+
+
+## Um sorteio à parte, para as estadias não mudarem quem chega nem o que pede.
+static func _dias_de_estadia(semente: int, dia: int, i: int, especie: String) -> int:
+	var sorteio := RandomNumberGenerator.new()
+	sorteio.seed = hash([semente, dia, i, "estadia"])
+	if dia < DIA_ESTADIAS or sorteio.randf() >= CHANCE_ESTADIA.get(especie, 0.0):
+		return 1
+	return sorteio.randi_range(2, ESTADIA_MAXIMA)
+
+
+## O hóspede que dormiu no hotel, com a rotina de um novo dia.
+static func acordar(hospedado: Dictionary, semente: int, dia: int, clientes := {}) -> Dictionary:
+	var sorteio := RandomNumberGenerator.new()
+	sorteio.seed = hash([semente, dia, hospedado.nome, "acordar"])
+	var h := hospedado.duplicate()
+	h.merge(_rotina(sorteio, h.especial))
+	var cliente: Dictionary = clientes.get(h.nome, {})
+	h.visitas = cliente.get("visitas", 0)
+	h.coracoes = cliente.get("coracoes", 0)
+	return h
+
+
+static func dorme_no_hotel(hospede: Dictionary) -> bool:
+	return hospede.dia_da_estadia < hospede.dias
+
+
+static func satisfacao_ao_acordar(satisfacao: float) -> int:
+	return roundi(lerpf(satisfacao, SATISFACAO_INICIAL, DESCANSO_NOITE))
+
+
+## Troca alguns hóspedes do dia por pássaros e hamsters, se o hotel já os recebe.
+## Usa um sorteio à parte: a compra não muda os outros hóspedes nem a hora dos pedidos.
+static func trazer_especies_novas(hospedes: Array[Dictionary], semente: int, dia: int, itens: Array, clientes := {}) -> void:
+	var trocados := {}
+	for especie: String in ESPECIES_NOVAS:
+		var nova: Dictionary = ESPECIES_NOVAS[especie]
+		if not nova.item in itens:
+			continue
+		var lugares: Array[int] = []
+		for i in hospedes.size():
+			var sorteio := RandomNumberGenerator.new()
+			sorteio.seed = hash([semente, dia, i, especie])
+			if sorteio.randf() < CHANCE_ESPECIE_NOVA and not trocados.has(i) and lugares.size() < ESPECIE_NOVA_POR_DIA:
+				lugares.append(i)
+		# Logo depois da compra, o primeiro vem com certeza.
+		if lugares.is_empty() and not nova.nomes.any(func(n: String) -> bool: return clientes.has(n)):
+			for i in range(hospedes.size() - 1, -1, -1):
+				if not trocados.has(i):
+					lugares.append(i)
+					break
+		var nomes: Array = nova.nomes.duplicate()
+		for i in lugares:
+			trocados[i] = true
+			var sorteio := RandomNumberGenerator.new()
+			sorteio.seed = hash([semente, dia, i, especie, "quem"])
+			_trocar_hospede(hospedes[i], especie, nomes.pop_at(sorteio.randi_range(0, nomes.size() - 1)), sorteio, clientes)
+
+
+static func _trocar_hospede(h: Dictionary, especie: String, nome: String, sorteio: RandomNumberGenerator, clientes: Dictionary) -> void:
+	var t := sorteio.randf()
+	var pelo := sorteio.randi_range(0, 4)
+	var hora_remedio := sorteio.randf_range(30, 150)
+	var cliente: Dictionary = clientes.get(nome, {})
+	h.nome = nome
+	h.especie = especie
+	h.dias = 1
+	h.temperamento = cliente.get("temperamento", "calmo" if t < 0.5 else ("brincalhao" if t < 0.8 else "territorial"))
+	h.especial = cliente.get("especial", h.especial)
+	h.pelo = cliente.get("pelo", pelo)
+	h.visitas = cliente.get("visitas", 0)
+	h.coracoes = cliente.get("coracoes", 0)
+	# Hamster não pode ser molhado: ele se limpa sozinho.
+	h.pedidos.assign(h.pedidos.filter(func(p: Dictionary) -> bool:
+		return p.tipo != "remedio" and (p.tipo != "banho" or especie != "hamster")))
+	if h.especial == "remedio":
+		h.pedidos.append(_pedido("remedio", hora_remedio))
+
+
+## Quem pode aparecer no álbum: os cães e gatos, e as espécies que o hotel já recebe.
+static func nomes_do_album(itens: Array) -> Array:
+	var nomes: Array = NOMES.duplicate()
+	for especie: String in ESPECIES_NOVAS:
+		if ESPECIES_NOVAS[especie].item in itens:
+			nomes.append_array(ESPECIES_NOVAS[especie].nomes)
+	return nomes
+
+
+## O suprimento que alimenta o hóspede.
+static func racao_de(hospede: Dictionary) -> String:
+	if hospede.especial == "dieta":
+		return "racao_especial"
+	return "sementes" if ESPECIES_NOVAS.has(hospede.especie) else "racao"
 
 
 ## Acrescenta aos hóspedes do dia o que eles precisam da clínica, conforme o que ela oferece.
@@ -285,6 +427,22 @@ static func casos_da_clinica(hospedes: Array[Dictionary], semente: int, dia: int
 			hospedes[sorteio.randi_range(0, hospedes.size() - 1)].pedidos.append(_pedido("emergencia", sorteio.randf_range(60, 150)))
 
 
+## Diz quem já é formado e acrescenta os pedidos de aula. Também usa um sorteio à parte.
+static func aulas_do_dia(hospedes: Array[Dictionary], semente: int, dia: int, itens: Array, clientes := {}) -> void:
+	var aulas := 0
+	for i in hospedes.size():
+		var h := hospedes[i]
+		h.aulas = clientes.get(h.nome, {}).get("aulas", 0)
+		h.formado = h.aulas >= TRUQUES.size()
+		if not "adestramento" in itens or not h.especie in ESPECIES_NA_ESCOLA or aulas >= AULAS_POR_DIA:
+			continue
+		var sorteio := RandomNumberGenerator.new()
+		sorteio.seed = hash([semente, dia, i, "aula"])
+		if sorteio.randf() < (CHANCE_AULA_FORMADO if h.formado else CHANCE_AULA):
+			aulas += 1
+			h.pedidos.append(_pedido("aula", sorteio.randf_range(30, 130)))
+
+
 static func pede(hospede: Dictionary, tipo: String) -> bool:
 	return hospede.pedidos.any(func(p: Dictionary) -> bool: return p.tipo == tipo)
 
@@ -303,8 +461,15 @@ static func _pedido(tipo: String, hora: float) -> Dictionary:
 	return {"tipo": tipo, "hora": hora, "estado": "futuro", "espera": 0.0}
 
 
+## Espécies diferentes se incomodam, menos os pequenos entre si.
+static func especies_se_estranham(a: String, b: String) -> bool:
+	return a != b and not (ESPECIES_NOVAS.has(a) and ESPECIES_NOVAS.has(b))
+
+
 static func se_estranham(a: Dictionary, b: Dictionary) -> bool:
-	return a.especie != b.especie or a.temperamento == "territorial" or b.temperamento == "territorial"
+	if a.get("formado", false) or b.get("formado", false):
+		return false
+	return especies_se_estranham(a.especie, b.especie) or a.temperamento == "territorial" or b.temperamento == "territorial"
 
 
 static func diaria(hospede: Dictionary, itens: Array = []) -> int:

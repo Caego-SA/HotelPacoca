@@ -1,11 +1,12 @@
 class_name Personagens
 extends RefCounted
-## Monta os cães, os gatos e as pessoas em estilo facetado, já com as animações que o jogo chama:
+## Monta os hóspedes e as pessoas em estilo facetado, já com as animações que o jogo chama:
 ## `idle, walk, run, eat, sleep, positive, scared, shake` nos pets e
 ## `idle, walk, sprint, interact-right, emote-yes` nas pessoas.
 
 const PADRAO := {"lisa": 0, "rajada": 1, "manto": 2, "pintas": 3, "siames": 4, "manchas": 5, "mascara": 6}
-## Cada pelagem: modelo, desenho e cores (base, clara, escura e olhos). A ordem é a dos jogos salvos.
+## Cada pelagem: modelo, desenho e cores (base, clara, escura e olhos). Sem modelo, quem monta é `Pequenos`.
+## A ordem é a dos jogos salvos.
 const PELAGENS := {
 	"cao": [
 		{"modelo": "shiba", "padrao": "lisa", "base": "c08040", "clara": "e6bd85", "escura": "5a3a20"},
@@ -19,6 +20,18 @@ const PELAGENS := {
 		{"modelo": "gato", "padrao": "lisa", "base": "2b272a", "clara": "3a3538", "escura": "0c0b0c", "olhos": "e8c22c"},
 		{"modelo": "gato", "padrao": "siames", "base": "e9d9c0", "clara": "f8efe0", "escura": "3b2820", "olhos": "4aa3e0"},
 		{"modelo": "gato", "padrao": "manchas", "base": "d9843c", "clara": "faf6ee", "escura": "231c1a", "olhos": "9fbf4a"}],
+	"passaro": [
+		{"base": "a9adb3", "clara": "c9ccd0", "escura": "6d7178", "rosto": "f6dc62", "bico": "b9a99a", "bochecha": "ee8237", "crista": true},
+		{"base": "5fae3c", "clara": "9ad54f", "escura": "39453a", "rosto": "f5e05a", "bico": "e3b04a", "riscos": true},
+		{"base": "4d94d6", "clara": "8cc3ee", "escura": "33415a", "rosto": "f5f4ee", "bico": "d9b56a", "riscos": true},
+		{"base": "f6c62c", "clara": "fbdd6b", "escura": "d99a1c", "bico": "f0a08a"},
+		{"base": "4da34a", "clara": "a5cf5c", "escura": "2c6f8f", "rosto": "f08a52", "bico": "f3e3c8"}],
+	"hamster": [
+		{"base": "d99a4e", "clara": "fbeeda", "escura": "a86c36"},
+		{"base": "9b9693", "clara": "f1eeea", "escura": "6f6a69", "faixa": "4b4645"},
+		{"base": "f0dcb8", "clara": "fff8ea", "escura": "d6b98a"},
+		{"base": "f4f1ec", "clara": "ffffff", "escura": "d8cfc6"},
+		{"base": "f6f1e8", "clara": "fffaf2", "escura": "2c2625", "traseira": "2f2928"}],
 }
 const ESCALA_PET := {"cao": 0.36, "gato": 0.24}
 const ESCALA_PESSOA := 1.12
@@ -34,6 +47,8 @@ static var _pele: StandardMaterial3D
 
 static func pet(pai: Node3D, especie: String, pelo: int) -> AnimationPlayer:
 	var pelagem: Dictionary = PELAGENS[especie][pelo]
+	if not pelagem.has("modelo"):
+		return Pequenos.montar(pai, especie, pelagem)
 	var cena: Node3D = load("res://arte/pets/%s.glb" % pelagem.modelo).instantiate()
 	cena.scale = Vector3.ONE * ESCALA_PET[especie]
 	# O gato original olha para o lado; aqui todos olham para a frente (+Z).
@@ -50,11 +65,17 @@ static func pet(pai: Node3D, especie: String, pelo: int) -> AnimationPlayer:
 
 
 static func fechar_olhos(pai: Node3D, especie: String, pelo: int, fechados: bool) -> void:
+	if especie in Pequenos.REPOUSO:
+		Pequenos.fechar_olhos(pai, fechados)
+		return
 	_malha(pai).material_override = _material_do_pelo(especie, pelo, fechados)
 
 
 ## Coleira na cor do temperamento e, para os hóspedes VIP, uma coroa.
 static func enfeitar(pai: Node3D, especie: String, cor: Color, vip: bool) -> void:
+	if especie in Pequenos.REPOUSO:
+		Pequenos.enfeitar(pai, especie, cor, vip)
+		return
 	var esqueleto := _esqueleto(pai)
 	var gato := especie == "gato"
 	var pescoco := _prender(esqueleto, "Bone.002" if gato else "Neck2", gato)
@@ -74,6 +95,13 @@ static func enfeitar(pai: Node3D, especie: String, cor: Color, vip: bool) -> voi
 	for i in 5:
 		var volta := Vector3(0.27, 0.68, 0).rotated(Vector3.UP, TAU * i / 5.0)
 		Formas.cilindro(coroa, 0.08, 0.0, 0.2, volta, OURO)
+
+
+## Boné de quem trabalha ao ar livre. Os eixos do ponto são os do mundo, com a pessoa de frente (+Z).
+static func bone(pai: Node3D, cor: Color) -> void:
+	var cabeca := _prender(_esqueleto(pai), "Bip01 Head")
+	Formas.esfera(cabeca, 0.15, Vector3(0, 0.125, 0.015), cor, Vector3(1, 0.85, 1.08))
+	Formas.caixa(cabeca, Vector3(0.17, 0.02, 0.13), Vector3(0, 0.125, 0.2), cor.darkened(0.2))
 
 
 static func pessoa(pai: Node3D, modelo: String) -> AnimationPlayer:

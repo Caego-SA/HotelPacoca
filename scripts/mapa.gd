@@ -18,6 +18,30 @@ const BANHEIRO := Vector3(-1.0, 0, 0.92)
 const PARADA := {"cama": Vector3(0, 0.1, -0.4), "comer": Vector3(0.5, 0, 0.45), "banheiro": Vector3(-0.85, 0.06, 0.9)}
 const OLHAR := {"cama": Vector3(-0.2, 0, 1), "comer": Vector3(0.75, 0, 0.6), "banheiro": Vector3(1, 0, 0.25)}
 const AREA := Rect2(4.0, 1.0, 7.5, 5.5)
+## O terreno ao lado: a passagem na parede leste, a escola ao fundo e o parque na frente.
+const LIMITE_LESTE := 21.3
+const PAREDE_LESTE := 12.15
+const PASSAGEM_LESTE := -2.2
+const VAO_LESTE := 1.8
+const ESCOLA := Rect2(14.4, -6.8, 6.8, 6.4)
+const PARQUE := Rect2(14.4, 0.4, 6.8, 6.4)
+const PONTO_AULA := Vector3(15.0, 0, -2.5)
+const RAMPA := Vector3(18.3, 0.8, -5.5)
+const COMPRIMENTO_RAMPA := 2.6
+const SALTOS := [17.4, 19.0]
+const LINHA_SALTOS := -1.4
+const BALIZAS := [-4.5, -3.7, -2.9]
+const LINHA_BALIZAS := 16.2
+## A volta que o pet dá na aula: os dois saltos, a rampa e as balizas.
+const PERCURSO: Array[Vector3] = [
+	Vector3(16.2, 0, -1.4), Vector3(17.0, 0, -1.4), Vector3(17.4, 0.6, -1.4), Vector3(17.8, 0, -1.4),
+	Vector3(18.6, 0, -1.4), Vector3(19.0, 0.6, -1.4), Vector3(19.4, 0, -1.4), Vector3(20.4, 0, -1.8),
+	Vector3(20.7, 0, -4.6), Vector3(19.7, 0, -5.5), Vector3(18.3, 0.86, -5.5), Vector3(16.9, 0, -5.5),
+	Vector3(16.3, 0, -5.2), Vector3(16.6, 0, -4.5), Vector3(15.8, 0, -3.7), Vector3(16.6, 0, -2.9), Vector3(16.0, 0, -2.1),
+]
+## Onde os pets brincam, e por onde se chega a cada lugar.
+const AREAS: Array[Rect2] = [AREA, Rect2(14.7, 0.7, 6.3, 5.9)]
+const ENTRADA_AREA: Array[Vector3] = [Vector3(5.25, 0, 3.75), Vector3(15.7, 0, 3.6)]
 const BANHEIRA := Vector3(-1, 0, 5.2)
 const PONTO_BANHO := Vector3(-1, 0, 3.8)
 ## A clínica ocupa o vão entre o banho e a área comum, depois de comprada.
@@ -26,6 +50,11 @@ const PONTO_CLINICA := Vector3(2.45, 0, 4.3)
 const BALCAO := Rect2(-10.5, 5.6, 3.0, 0.8)
 ## Por onde os hóspedes entram, no vão do portal.
 const PORTA := Vector3(-6.3, 0, 6.4)
+## Altura do poleiro, onde o pássaro descansa em cima da cama dos outros.
+const POLEIRO := 0.72
+const ALTURA_VIVEIRO := 1.5
+const ALTURA_TABUA := 0.3
+const COR_TABUA := Color("8ccfe0")
 const MARROM := Color("8a5a34")
 const PAREDE := Color("f4efe6")
 const RODAPE := Color("7fa08a")
@@ -39,6 +68,10 @@ const PAREDE_AREA := 3.7
 const MANHA := Color("ffe2b0")
 const MEIO_DIA := Color("fff1d6")
 const TARDE := Color("ffc598")
+const LUAR := Color("7f9be0")
+const SOMBRA_NOITE := Color("5a6cab")
+const CEU := Color("9cc48f")
+const CEU_NOITE := Color("1f2b45")
 const CORES_ESPACOS := ["f2b8a8", "a9cfe0", "b8d9b4", "f3dc9c"]
 
 var _bloqueios: Array[Node3D] = []
@@ -49,6 +82,9 @@ var _grades: Array[Node3D] = []
 var _portoes: Array[Array] = []
 var _abertura: Array[float] = []
 var _racoes: Array[Node3D] = []
+## Em cada espaço, a mobília de cada tipo de hóspede. "cama" serve a cães, gatos e ao espaço vazio.
+var _mobilias: Array[Dictionary] = []
+var _macias: Array[Node3D] = []
 ## Em cada espaço, o banheiro de cada espécie: aparece o do hóspede.
 var _banheiros: Array[Dictionary] = []
 ## Cenário de cada item comprado.
@@ -58,8 +94,16 @@ var _enfeites := {}
 var _festa: Node3D
 var _sol: DirectionalLight3D
 var _ambiente: Environment
+## Luzes que só acendem de noite: a lanterna da ronda e a luminária da recepção.
+var _lanterna: OmniLight3D
+var _luminaria: OmniLight3D
 var _espacos := 0
 var _tem_clinica := false
+var _tem_terreno := false
+var _tem_escola := false
+## O jardim do lado leste, que dá lugar ao terreno, e o que mostra cada lote ainda vazio.
+var _jardim_leste: Node3D
+var _lotes := {}
 
 
 static func centro_espaco(i: int) -> Vector3:
@@ -68,13 +112,31 @@ static func centro_espaco(i: int) -> Vector3:
 
 ## Índice do espaço que contém o ponto, ou -1. Inclui a entrada, logo à frente.
 static func espaco_em(p: Vector3) -> int:
-	if p.z > CORREDOR + 0.2:
+	if p.z > CORREDOR + 0.2 or p.x > PAREDE_LESTE:
 		return -1
 	return clampi(int((p.x - LIMITE.position.x) / LARGURA_ESPACO), 0, Regras.ESPACOS_MAXIMO - 1)
 
 
-static func na_area(p: Vector3) -> bool:
-	return AREA.has_point(Vector2(p.x, p.z))
+## Índice em AREAS do lugar de brincar que contém o ponto, ou -1.
+static func area_em(p: Vector3) -> int:
+	for i in AREAS.size():
+		if AREAS[i].has_point(Vector2(p.x, p.z)):
+			return i
+	return -1
+
+
+## Onde o pet está depois de fazer a parte dada do percurso, de 0 a 1.
+static func no_percurso(parte: float) -> Vector3:
+	var total := 0.0
+	for i in PERCURSO.size() - 1:
+		total += PERCURSO[i].distance_to(PERCURSO[i + 1])
+	var falta := total * parte
+	for i in PERCURSO.size() - 1:
+		var trecho := PERCURSO[i].distance_to(PERCURSO[i + 1])
+		if falta <= trecho:
+			return PERCURSO[i].lerp(PERCURSO[i + 1], falta / trecho)
+		falta -= trecho
+	return PERCURSO[-1]
 
 
 static func vaga_recepcao(i: int) -> Vector3:
@@ -87,8 +149,8 @@ static func ponto_do_espaco(i: int, onde: Vector3) -> Vector3:
 
 ## Entrar e sair de um espaço, só pelo portão. Devolve o próximo ponto a mirar.
 static func pelo_portao(de: Vector3, para: Vector3) -> Vector3:
-	var saindo := de.z < GRADE + 0.2
-	var entrando := para.z < GRADE
+	var saindo := de.z < GRADE + 0.2 and de.x < PAREDE_LESTE
+	var entrando := para.z < GRADE and para.x < PAREDE_LESTE
 	if saindo and not (entrando and espaco_em(de) == espaco_em(para)):
 		var x := centro_espaco(espaco_em(de)).x
 		return Vector3(x, 0, CORREDOR if absf(de.x - x) < 0.25 else minf(de.z, GRADE - 0.65))
@@ -98,8 +160,28 @@ static func pelo_portao(de: Vector3, para: Vector3) -> Vector3:
 	return para
 
 
+## Entre o hotel e o terreno ao lado, só pela passagem da parede leste. Devolve o próximo ponto a mirar.
+static func pela_passagem(de: Vector3, para: Vector3) -> Vector3:
+	var fora := para.x > PAREDE_LESTE
+	var no_vao := absf(de.z - PASSAGEM_LESTE) < 0.3 and absf(de.x - PAREDE_LESTE) < 1.2
+	if (de.x > PAREDE_LESTE) == fora:
+		# Quem ainda está no meio do vão termina de sair antes de virar.
+		no_vao = absf(de.z - PASSAGEM_LESTE) < VAO_LESTE / 2.0 and absf(de.x - PAREDE_LESTE) < 0.6
+		if not no_vao:
+			return para
+	elif not no_vao:
+		fora = not fora
+	return Vector3(PAREDE_LESTE + (0.9 if fora else -0.9), 0, PASSAGEM_LESTE)
+
+
 ## Próximo ponto a mirar para ir de um lugar a outro sem atravessar paredes nem grades.
 static func desvio(de: Vector3, para: Vector3) -> Vector3:
+	para = pela_passagem(de, para)
+	if de.x > PAREDE_LESTE:
+		# Uma cerca separa a escola do parque: passa-se pelo caminho de pedra.
+		if para.x > PAREDE_LESTE and (de.z < 0.0) != (para.z < 0.0):
+			return Vector3(13.4, 0, de.z if de.x > 14.0 else para.z)
+		return para
 	var mira := pelo_portao(de, para)
 	if de.z < GRADE + 0.2 and mira != para:
 		return mira
@@ -127,7 +209,7 @@ func corrigir(p: Vector3, raio: float) -> Vector3:
 				3: q.y = r.end.y + raio
 		elif d.length() < raio:
 			q = perto + d.normalized() * raio
-	q.x = clampf(q.x, LIMITE.position.x + raio, LIMITE.end.x - raio)
+	q.x = clampf(q.x, LIMITE.position.x + raio, (LIMITE_LESTE if _tem_terreno else LIMITE.end.x) - raio)
 	q.y = clampf(q.y, LIMITE.position.y + raio, LIMITE.end.y - raio)
 	return Vector3(q.x, 0, q.y)
 
@@ -137,6 +219,13 @@ func _obstaculos() -> Array[Rect2]:
 	lista.append_array(MEIAS_PAREDES)
 	if _tem_clinica:
 		lista.append(Rect2(MESA.x - 0.75, MESA.z - 0.4, 1.5, 0.8))
+	if _tem_terreno:
+		var vao := PASSAGEM_LESTE - VAO_LESTE / 2.0
+		lista.append(Rect2(12.0, -7, 0.3, vao + 7.0))
+		lista.append(Rect2(12.0, vao + VAO_LESTE, 0.3, 7.0 - vao - VAO_LESTE))
+		lista.append(Rect2(14.4, -0.08, 7.0, 0.16))
+	if _tem_escola:
+		lista.append(Rect2(RAMPA.x - COMPRIMENTO_RAMPA / 2.0, RAMPA.z - 0.5, COMPRIMENTO_RAMPA, 1.0))
 	for i in range(1, _espacos + 1):
 		lista.append(Rect2(LIMITE.position.x + i * LARGURA_ESPACO - 0.08, -7, 0.16, 2.9))
 	var lado := (LARGURA_ESPACO - VAO_PORTAO) / 2.0
@@ -150,9 +239,19 @@ func _obstaculos() -> Array[Rect2]:
 	return lista
 
 
+## Até onde a câmera segue o jogador para a direita.
+func camera_ate() -> float:
+	return 14.0 if _tem_terreno else 7.0
+
+
 func atualizar(partida: Partida) -> void:
 	_espacos = partida.espacos
 	_tem_clinica = "clinica" in partida.itens
+	_tem_terreno = "terreno" in partida.itens
+	_tem_escola = "adestramento" in partida.itens
+	_jardim_leste.visible = not _tem_terreno
+	for id in _lotes:
+		_lotes[id].visible = _tem_terreno and not id in partida.itens
 	for i in Regras.ESPACOS_MAXIMO:
 		_bloqueios[i].visible = i >= partida.espacos
 		_comedouros[i].visible = i in partida.comedouros
@@ -186,6 +285,16 @@ func arrumar_espacos(pets: Array[Pet], pessoas: Array[Pessoa], dt: float) -> voi
 		_racoes[i].visible = dono != null and dono.tem_racao()
 		for especie: String in _banheiros[i]:
 			_banheiros[i][especie].visible = dono != null and dono.hospede.especie == especie
+		_mobiliar(i, dono.hospede.especie if dono != null else "")
+
+
+func _mobiliar(i: int, especie: String) -> void:
+	var qual := especie if _mobilias[i].has(especie) else "cama"
+	for tipo: String in _mobilias[i]:
+		_mobilias[i][tipo].visible = tipo == qual
+	_macias[i].visible = qual == "cama"
+	for folha: Node3D in _portoes[i]:
+		folha.get_node("Tabua").visible = qual == "hamster"
 
 
 ## A luz acompanha o relógio: manhã dourada, meio-dia claro e fim de tarde laranja.
@@ -207,7 +316,31 @@ func iluminar(parte: float, evento: String) -> void:
 	_ambiente.ambient_light_color = sombra
 
 
+## Põe a noite por cima da luz que `iluminar` deixou. `noite` vai de 0 a 1.
+func escurecer(noite: float, ronda: Vector3) -> void:
+	_sol.light_color = _sol.light_color.lerp(LUAR, noite)
+	_sol.light_energy = lerpf(_sol.light_energy, 0.16, noite)
+	_ambiente.ambient_light_color = _ambiente.ambient_light_color.lerp(SOMBRA_NOITE, noite)
+	_ambiente.background_color = CEU.lerp(CEU_NOITE, noite)
+	for luz: OmniLight3D in [_lanterna, _luminaria]:
+		luz.visible = noite > 0.0
+		luz.light_energy = noite
+	_lanterna.position = ronda + Vector3(0.4, 1.5, 0.3)
+
+
+func _luz_da_noite(onde: Vector3, alcance: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.light_color = Color("ffc36b")
+	l.omni_range = alcance
+	l.position = onde
+	l.visible = false
+	add_child(l)
+	return l
+
+
 func _ready() -> void:
+	_jardim_leste = Node3D.new()
+	add_child(_jardim_leste)
 	_montar_predio()
 
 	for i in Regras.ESPACOS_MAXIMO:
@@ -217,8 +350,12 @@ func _ready() -> void:
 		_montar_quarto(c.x, cor)
 		Formas.modelo(self, "moveis/rugRound", c + CAMA + Vector3(0, 0.03, 0), 1.7)
 		# A cama simples, que as caminhas macias cobrem quando compradas.
-		Formas.cilindro(self, 0.78, 0.7, 0.12, c + CAMA + Vector3(0, 0.08, 0), Color("9c7a5b"))
-		Formas.cilindro(self, 0.56, 0.56, 0.03, c + CAMA + Vector3(0, 0.14, 0), Color("f6ead6"))
+		var cama := Node3D.new()
+		cama.position = c
+		add_child(cama)
+		Formas.cilindro(cama, 0.78, 0.7, 0.12, CAMA + Vector3(0, 0.08, 0), Color("9c7a5b"))
+		Formas.cilindro(cama, 0.56, 0.56, 0.03, CAMA + Vector3(0, 0.14, 0), Color("f6ead6"))
+		_mobilias.append({"cama": cama, "passaro": _montar_viveiro(c), "hamster": _montar_toca(c)})
 		if i > 0:
 			_grade(self, Vector3(c.x - 1.5, 0, -6.9), Vector3(c.x - 1.5, 0, GRADE))
 			Formas.caixa(self, Vector3(0.2, 0.8, 0.2), Vector3(c.x - 1.5, 0.4, GRADE), RODAPE)
@@ -303,14 +440,20 @@ func _ready() -> void:
 	variaveis.append_array(_comedouros)
 	variaveis.append_array(_grades)
 	variaveis.append_array(_racoes)
+	variaveis.append_array(_macias)
 	for i in Regras.ESPACOS_MAXIMO:
 		variaveis.append_array(_portoes[i])
 		variaveis.append_array(_banheiros[i].values())
+		variaveis.append_array(_mobilias[i].values())
+		for folha: Node3D in _portoes[i]:
+			variaveis.append(folha.get_node("Tabua"))
 	for id: String in _itens:
 		variaveis.append(_itens[id])
 	for id: String in _enfeites:
 		variaveis.append(_enfeites[id])
 	variaveis.append(_festa)
+	variaveis.append(_jardim_leste)
+	variaveis.append_array(_lotes.values())
 	Formas.fundir(self, variaveis)
 	for n in variaveis:
 		if n != _itens["estatua"]:
@@ -325,17 +468,19 @@ func _ready() -> void:
 	var ambiente := WorldEnvironment.new()
 	ambiente.environment = Environment.new()
 	ambiente.environment.background_mode = Environment.BG_COLOR
-	ambiente.environment.background_color = Color("9cc48f")
+	ambiente.environment.background_color = CEU
 	ambiente.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	ambiente.environment.ambient_light_color = Color("dfe6f2")
 	ambiente.environment.ambient_light_energy = 0.28
 	add_child(ambiente)
 	_ambiente = ambiente.environment
+	_lanterna = _luz_da_noite(Vector3.ZERO, 6.0)
+	_luminaria = _luz_da_noite(Vector3(-11.2, 1.7, 4.9), 5.0)
 	iluminar(0.0, "calmo")
 
 
 func _montar_predio() -> void:
-	Formas.piso(self, "grama", Rect2(-30, -25, 60, 50), -0.11, 5.0)
+	Formas.piso(self, "grama", Rect2(-36, -25, 72, 50), -0.11, 5.0)
 	Formas.caixa(self, Vector3(24.8, 0.12, 14.8), Vector3(0, -0.07, 0), Color("b9a68a"))
 	Formas.piso(self, "madeira", Rect2(-12, -7, 24, 14), 0.0, 3.0)
 
@@ -349,13 +494,13 @@ func _montar_predio() -> void:
 
 	# Laterais mais baixas, para não tapar a câmera, com jardineiras do lado de fora.
 	for lado in [-1, 1]:
-		Formas.caixa(self, Vector3(0.3, 1.0, 14.3), Vector3(lado * 12.15, 0.5, 0), PAREDE)
-		Formas.caixa(self, Vector3(0.42, 0.12, 14.5), Vector3(lado * 12.15, 1.05, 0), RODAPE)
+		var dono: Node3D = self if lado < 0 else _jardim_leste
+		_lateral(dono, lado * 12.15, -7.15, 7.15)
 		for z in [-7.1, 7.1]:
 			Formas.caixa(self, Vector3(0.55, 1.35, 0.55), Vector3(lado * 12.15, 0.67, z), CREME)
 			Formas.caixa(self, Vector3(0.7, 0.14, 0.7), Vector3(lado * 12.15, 1.4, z), RODAPE)
 		for z in [-3.5, 3.5]:
-			_jardineira(Vector3(lado * 12.75, 0, z), 90)
+			_jardineira(Vector3(lado * 12.75, 0, z), 90, dono)
 
 	# Frente: muro baixo com um vão para a porta.
 	for trecho in [Vector2(-12, -7.75), Vector2(-4.85, 12)]:
@@ -372,6 +517,12 @@ func _montar_predio() -> void:
 		Formas.caixa(self, Vector3(m.size.x, 0.75, m.size.y), Vector3(meio.x, 0.37, meio.y), PAREDE)
 		Formas.caixa(self, Vector3(m.size.x + 0.1, 0.08, m.size.y + 0.06), Vector3(meio.x, 0.78, meio.y), RODAPE)
 		Formas.caixa(self, Vector3(0.32, 1.0, 0.32), Vector3(meio.x, 0.5, m.position.y), RODAPE)
+
+
+## Um trecho da parede lateral, com o seu acabamento.
+func _lateral(pai: Node3D, x: float, de: float, ate: float) -> void:
+	Formas.caixa(pai, Vector3(0.3, 1.0, ate - de), Vector3(x, 0.5, (de + ate) / 2.0), PAREDE)
+	Formas.caixa(pai, Vector3(0.42, 0.12, ate - de + 0.1), Vector3(x, 1.05, (de + ate) / 2.0), RODAPE)
 
 
 ## Fundo colorido, janela e plaquinha de cada espaço.
@@ -414,9 +565,105 @@ func _montar_frente(x: float) -> void:
 		frente.add_child(folha)
 		var ponta := -lado * (VAO_PORTAO / 2.0 - 0.05)
 		_grade(folha, Vector3(minf(0.0, ponta), 0, 0), Vector3(maxf(0.0, ponta), 0, 0))
+		# Com um hamster no espaço, a parte de baixo do portão fica fechada.
+		var tabua := Node3D.new()
+		tabua.name = "Tabua"
+		tabua.visible = false
+		folha.add_child(tabua)
+		Formas.caixa(tabua, Vector3(absf(ponta), ALTURA_TABUA, 0.05), Vector3(ponta / 2.0, 0.05 + ALTURA_TABUA / 2.0, 0), COR_TABUA)
 		folhas.append(folha)
 	_portoes.append(folhas)
 	_abertura.append(0.0)
+
+
+## Para o pássaro: grade alta até a parede do fundo, poleiro, galho e balanço.
+func _montar_viveiro(c: Vector3) -> Node3D:
+	var n := _mobilia(c)
+	var frente := GRADE - c.z
+	var fundo := -1.15
+	var madeira := Color("a8734a")
+	for x: float in [-1.42, 1.42]:
+		Formas.caixa(n, Vector3(0.07, 0.07, frente - fundo), Vector3(x, ALTURA_VIVEIRO, (frente + fundo) / 2.0), RODAPE)
+		for i in 5:
+			Formas.caixa(n, Vector3(0.025, ALTURA_VIVEIRO, 0.025), Vector3(x, ALTURA_VIVEIRO / 2.0, fundo + (frente - fundo) * i / 5.0), CREME)
+	Formas.caixa(n, Vector3(2.9, 0.07, 0.07), Vector3(0, ALTURA_VIVEIRO, frente), RODAPE)
+	for i in 11:
+		var x := -1.4 + i * 0.28
+		# No portão, as barras começam acima da cabeça de quem entra.
+		if absf(x) > VAO_PORTAO / 2.0:
+			Formas.caixa(n, Vector3(0.025, ALTURA_VIVEIRO - ALTURA_GRADE, 0.025), Vector3(x, (ALTURA_VIVEIRO + ALTURA_GRADE) / 2.0, frente), CREME)
+	for i in 4:
+		Formas.caixa(n, Vector3(0.02, 0.02, frente - fundo), Vector3(-0.84 + i * 0.56, ALTURA_VIVEIRO, (frente + fundo) / 2.0), CREME)
+	# O poleiro, com base larga para aparar as cascas.
+	Formas.cilindro(n, 0.55, 0.5, 0.08, CAMA + Vector3(0, 0.07, 0), Color("cbb27f"))
+	Formas.cilindro(n, 0.06, 0.05, POLEIRO, CAMA + Vector3(0, POLEIRO / 2.0, -0.05), madeira)
+	Formas.caixa(n, Vector3(1.0, 0.06, 0.06), CAMA + Vector3(0, POLEIRO + 0.05, -0.05), madeira)
+	# Um galho com folhas em um canto e um balanço no outro.
+	Formas.cilindro(n, 0.07, 0.05, 1.1, Vector3(1.05, 0.55, -0.95), madeira)
+	for f: Vector3 in [Vector3(1.05, 1.15, -0.95), Vector3(0.82, 0.95, -0.85), Vector3(1.22, 0.85, -0.8)]:
+		Formas.esfera(n, 0.21, f, Color("5aa860"), Vector3(1.1, 0.7, 1))
+	for x: float in [-1.2, -0.8]:
+		Formas.caixa(n, Vector3(0.02, 0.75, 0.02), Vector3(x, 1.1, -0.85), Color("d9603b"))
+	Formas.caixa(n, Vector3(0.5, 0.05, 0.05), Vector3(-1.0, 0.74, -0.85), Color("f2c14e"))
+	return n
+
+
+## Para o hamster: serragem, casinha, roda, túnel e tábuas que fecham os vãos da grade.
+func _montar_toca(c: Vector3) -> Node3D:
+	var n := _mobilia(c)
+	var frente := GRADE - c.z
+	var serragem := Color("ecd3a0")
+	Formas.cilindro(n, 0.98, 0.94, 0.05, CAMA + Vector3(0, 0.05, 0), serragem)
+	Formas.cilindro(n, 0.42, 0.36, 0.1, CAMA + Vector3(0, 0.08, 0), Color("d8b878"))
+	Formas.cilindro(n, 0.28, 0.28, 0.02, CAMA + Vector3(0, 0.13, 0), Color("fbf3e2"))
+	# A casinha, com telhado de duas águas e uma porta redonda.
+	var casa := Vector3(-0.95, 0, -0.8)
+	Formas.caixa(n, Vector3(0.62, 0.42, 0.52), casa + Vector3(0, 0.23, 0), Color("f2b8a8"))
+	for lado: float in [-1.0, 1.0]:
+		var agua := Formas.caixa(n, Vector3(0.48, 0.06, 0.64), casa + Vector3(lado * 0.18, 0.54, 0), Color("c4562f"))
+		agua.rotation_degrees.z = -lado * 35
+	var porta := Formas.cilindro(n, 0.14, 0.14, 0.03, casa + Vector3(0, 0.2, 0.26), Color("5b3a21"))
+	porta.rotation_degrees.x = 90
+	# A roda de exercício.
+	var roda := Vector3(0.85, 0.46, -0.85)
+	for z: float in [-0.11, 0.11]:
+		var aro := TorusMesh.new()
+		aro.inner_radius = 0.34
+		aro.outer_radius = 0.4
+		aro.rings = 16
+		aro.ring_segments = 4
+		Formas.peca(n, aro, roda + Vector3(0, 0, z), Color("f2c14e")).rotation_degrees.x = 90
+	for i in 12:
+		var a := TAU * i / 12.0
+		var ripa := Formas.caixa(n, Vector3(0.04, 0.1, 0.22), roda + Vector3(cos(a), sin(a), 0) * 0.37, Color("fff3df"))
+		ripa.rotation.z = a
+	for i in 3:
+		var raio := Formas.caixa(n, Vector3(0.74, 0.03, 0.03), roda + Vector3(0, 0, -0.12), Color("d9603b"))
+		raio.rotation.z = PI * i / 3.0
+	for x: float in [-0.25, 0.25]:
+		var pe := Formas.caixa(n, Vector3(0.05, 0.56, 0.05), roda + Vector3(x * 0.55, -0.22, -0.16), Color("d9603b"))
+		pe.rotation_degrees.z = x * 100
+	# Um túnel ao lado do ninho.
+	for i in 4:
+		var anel := TorusMesh.new()
+		anel.inner_radius = 0.14
+		anel.outer_radius = 0.21
+		anel.rings = 10
+		anel.ring_segments = 4
+		Formas.peca(n, anel, Vector3(-1.1, 0.2, -0.3 + i * 0.13), Color("5fb3b0") if i % 2 == 0 else Color("8fd0c8")).rotation_degrees.x = 90
+	var lado_fixo := (LARGURA_ESPACO - VAO_PORTAO) / 2.0 - 0.1
+	for lado: float in [-1.0, 1.0]:
+		Formas.caixa(n, Vector3(lado_fixo, ALTURA_TABUA, 0.05), Vector3(lado * (VAO_PORTAO + lado_fixo) / 2.0, 0.05 + ALTURA_TABUA / 2.0, frente), COR_TABUA)
+		Formas.caixa(n, Vector3(0.05, ALTURA_TABUA, 2.7), Vector3(lado * 1.4, 0.05 + ALTURA_TABUA / 2.0, 0.2), COR_TABUA)
+	return n
+
+
+func _mobilia(c: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = c
+	n.visible = false
+	add_child(n)
+	return n
 
 
 ## Um tapetinho com o pote de ração e o de água, longe da cama.
@@ -434,11 +681,14 @@ func _montar_potes(pai: Node3D, p: Vector3) -> void:
 	_racoes.append(racao)
 
 
-## Caixinha de areia para gatos e tapete higiênico para cães, no mesmo canto.
+## Cada espécie tem o seu, no mesmo canto: caixinha de areia para gatos, tapete higiênico para cães,
+## bandeja de areia para pássaros e um cantinho de serragem para hamsters.
 func _montar_banheiros(p: Vector3) -> void:
 	var caixinha := Node3D.new()
 	var tapete := Node3D.new()
-	for n: Node3D in [caixinha, tapete]:
+	var bandeja := Node3D.new()
+	var cantinho := Node3D.new()
+	for n: Node3D in [caixinha, tapete, bandeja, cantinho]:
 		n.position = p
 		n.visible = false
 		add_child(n)
@@ -453,7 +703,15 @@ func _montar_banheiros(p: Vector3) -> void:
 	Formas.caixa(tapete, Vector3(0.62, 0.03, 0.86), Vector3(0, 0.045, 0), Color("ffffff"))
 	for x in [-0.15, 0.15]:
 		Formas.caixa(tapete, Vector3(0.015, 0.03, 0.86), Vector3(x, 0.048, 0), Color("cfe2f3"))
-	_banheiros.append({"gato": caixinha, "cao": tapete})
+	Formas.caixa(bandeja, Vector3(0.72, 0.06, 0.92), Vector3(0, 0.05, 0), Color("a8734a"))
+	Formas.caixa(bandeja, Vector3(0.62, 0.03, 0.82), Vector3(0, 0.08, 0), Color("f0e2bd"))
+	for g: Vector2 in [Vector2(-0.2, 0.3), Vector2(0.22, -0.3), Vector2(0.2, 0.32)]:
+		Formas.esfera(bandeja, 0.035, Vector3(g.x, 0.1, g.y), Color("c9b68a"), Vector3(1, 0.5, 1))
+	Formas.cilindro(cantinho, 0.36, 0.42, 0.14, Vector3(0, 0.09, 0), Color("b79ae0"))
+	Formas.cilindro(cantinho, 0.35, 0.35, 0.03, Vector3(0, 0.155, 0), Color("ecd3a0"))
+	for g: Vector2 in [Vector2(-0.2, 0.05), Vector2(0.2, -0.1), Vector2(0.0, -0.25)]:
+		Formas.caixa(cantinho, Vector3(0.1, 0.02, 0.03), Vector3(g.x, 0.175, g.y), Color("cfa968"))
+	_banheiros.append({"gato": caixinha, "cao": tapete, "passaro": bandeja, "hamster": cantinho})
 
 
 ## A entrada: dois pilares e a placa do hotel.
@@ -481,11 +739,11 @@ func _montar_portal() -> void:
 	Formas.caixa(self, Vector3(1.9, 0.05, 1.0), Vector3(-6.3, 0.0, 7.95), Color("b5533c"))
 
 
-func _jardineira(posicao: Vector3, giro: float) -> void:
+func _jardineira(posicao: Vector3, giro: float, pai: Node3D = self) -> void:
 	var n := Node3D.new()
 	n.position = posicao
 	n.rotation_degrees.y = giro
-	add_child(n)
+	pai.add_child(n)
 	Formas.caixa(n, Vector3(2.2, 0.35, 0.5), Vector3(0, 0.12, 0), Color("a86b41"))
 	for i in 5:
 		var x := -0.88 + i * 0.44
@@ -499,9 +757,10 @@ func _montar_jardim() -> void:
 			Vector3(14.8, 0, 7), Vector3(3.2, 0, 10.8), Vector3(8, 0, 10.4)]
 	for i in arvores.size():
 		var p: Vector3 = arvores[i]
-		Formas.cilindro(self, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), Color("9a7358"))
+		var dono := _dono_do_jardim(p)
+		Formas.cilindro(dono, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), Color("9a7358"))
 		for copa: Vector4 in [Vector4(0, 2.0, 0, 1.0), Vector4(0.6, 1.6, 0.3, 0.62), Vector4(-0.5, 1.7, 0.35, 0.62)]:
-			Formas.esfera(self, copa.w, p + Vector3(copa.x, copa.y, copa.z), folhas[i % 3])
+			Formas.esfera(dono, copa.w, p + Vector3(copa.x, copa.y, copa.z), folhas[i % 3])
 	# Arbustos, pedras e flores soltas, sempre nos mesmos lugares.
 	var sorteio := RandomNumberGenerator.new()
 	sorteio.seed = 11
@@ -509,31 +768,41 @@ func _montar_jardim() -> void:
 		var p := Vector3(sorteio.randf_range(-19, 19), -0.1, sorteio.randf_range(-8, 14))
 		if absf(p.x) < 13.6 and p.z < 8.6 or absf(p.x + 6.3) < 1.8 or Rect2(-11.5, 7.5, 11, 4).has_point(Vector2(p.x, p.z)):
 			continue
+		var dono := _dono_do_jardim(p)
 		if i % 6 == 0:
-			Formas.esfera(self, 0.55, p + Vector3(0, 0.25, 0), Color("4d9a58"), Vector3(1, 0.8, 1))
-			Formas.esfera(self, 0.4, p + Vector3(0.45, 0.2, 0.15), Color("5fae67"), Vector3(1, 0.8, 1))
+			Formas.esfera(dono, 0.55, p + Vector3(0, 0.25, 0), Color("4d9a58"), Vector3(1, 0.8, 1))
+			Formas.esfera(dono, 0.4, p + Vector3(0.45, 0.2, 0.15), Color("5fae67"), Vector3(1, 0.8, 1))
 		elif i % 6 == 1:
-			Formas.esfera(self, 0.28, p + Vector3(0, 0.08, 0), Color("bdb7ab"), Vector3(1.2, 0.6, 1))
+			Formas.esfera(dono, 0.28, p + Vector3(0, 0.08, 0), Color("bdb7ab"), Vector3(1.2, 0.6, 1))
 		else:
 			for j in 3:
 				var q := p + Vector3(sorteio.randf_range(-0.35, 0.35), 0, sorteio.randf_range(-0.35, 0.35))
-				Formas.caixa(self, Vector3(0.05, 0.3, 0.05), q + Vector3(0, 0.15, 0), Color("4d9a58"))
-				Formas.caixa(self, Vector3(0.17, 0.1, 0.17), q + Vector3(0, 0.33, 0), Color(["fff6e6", "ffd45c", "f28fb0", "b79ae0"][i % 4]))
+				Formas.caixa(dono, Vector3(0.05, 0.3, 0.05), q + Vector3(0, 0.15, 0), Color("4d9a58"))
+				Formas.caixa(dono, Vector3(0.17, 0.1, 0.17), q + Vector3(0, 0.33, 0), Color(["fff6e6", "ffd45c", "f28fb0", "b79ae0"][i % 4]))
 	_montar_cerca()
 
 
 ## Cerca branca em volta do jardim, com um vão no caminho.
 func _montar_cerca() -> void:
 	for trecho in [[Vector3(-19, 0, 13.5), Vector3(-7.8, 0, 13.5)], [Vector3(-4.8, 0, 13.5), Vector3(19, 0, 13.5)],
-			[Vector3(-19, 0, -9), Vector3(-19, 0, 13.5)], [Vector3(19, 0, -9), Vector3(19, 0, 13.5)]]:
-		var vai: Vector3 = trecho[1] - trecho[0]
-		var meio: Vector3 = (trecho[0] + trecho[1]) / 2.0
-		var deitada := Vector3(vai.length(), 0.08, 0.06) if vai.x != 0.0 else Vector3(0.06, 0.08, vai.length())
-		for y in [0.2, 0.45]:
-			Formas.caixa(self, deitada, meio + Vector3(0, y, 0), CREME)
-		var quantas := int(vai.length() / 0.8)
-		for i in quantas + 1:
-			Formas.caixa(self, Vector3(0.14, 0.75, 0.14), trecho[0] + vai * i / quantas + Vector3(0, 0.27, 0), CREME)
+			[Vector3(-19, 0, -9), Vector3(-19, 0, 13.5)]]:
+		_cerca(self, trecho[0], trecho[1])
+	_cerca(_jardim_leste, Vector3(19, 0, -9), Vector3(19, 0, 13.5))
+
+
+func _cerca(pai: Node3D, de: Vector3, ate: Vector3) -> void:
+	var vai := ate - de
+	var deitada := Vector3(vai.length(), 0.08, 0.06) if vai.x != 0.0 else Vector3(0.06, 0.08, vai.length())
+	for y in [0.2, 0.45]:
+		Formas.caixa(pai, deitada, (de + ate) / 2.0 + Vector3(0, y, 0), CREME)
+	var quantas := int(vai.length() / 0.8)
+	for i in quantas + 1:
+		Formas.caixa(pai, Vector3(0.14, 0.75, 0.14), de + vai * i / quantas + Vector3(0, 0.27, 0), CREME)
+
+
+## O que cresce onde ficará o terreno ao lado some quando ele é comprado.
+func _dono_do_jardim(p: Vector3) -> Node3D:
+	return _jardim_leste if p.x > 12.5 and p.z < 8.6 else self
 
 
 func _enfeite(id: String) -> Node3D:
@@ -617,8 +886,12 @@ func _item(id: String) -> Node3D:
 func _montar_itens() -> void:
 	var caminhas := _item("caminhas")
 	for i in Regras.ESPACOS_MAXIMO:
-		Formas.cilindro(caminhas, 0.95, 0.85, 0.16, ponto_do_espaco(i, CAMA) + Vector3(0, 0.09, 0), Color("b06fc4"))
-		Formas.cilindro(caminhas, 0.65, 0.65, 0.04, ponto_do_espaco(i, CAMA) + Vector3(0, 0.18, 0), Color("f3e3f7"))
+		var macia := Node3D.new()
+		macia.position = ponto_do_espaco(i, CAMA)
+		caminhas.add_child(macia)
+		Formas.cilindro(macia, 0.95, 0.85, 0.16, Vector3(0, 0.09, 0), Color("b06fc4"))
+		Formas.cilindro(macia, 0.65, 0.65, 0.04, Vector3(0, 0.18, 0), Color("f3e3f7"))
+		_macias.append(macia)
 
 	var tunel := _item("tunel")
 	for i in 5:
@@ -629,7 +902,7 @@ func _montar_itens() -> void:
 		peca.rotation_degrees.z = 90
 
 	var vasos := _item("vasos")
-	for p in [Vector3(-11.6, 0, 0.2), Vector3(11.6, 0, -2.0), Vector3(-11.5, 0, 6.5), Vector3(-3.8, 0, 6.4)]:
+	for p in [Vector3(-11.6, 0, 0.2), Vector3(11.5, 0, -3.65), Vector3(-11.5, 0, 6.5), Vector3(-3.8, 0, 6.4)]:
 		Formas.modelo(vasos, "moveis/pottedPlant", p, 2.8)
 
 	var musica := _item("musica")
@@ -637,6 +910,9 @@ func _montar_itens() -> void:
 		Formas.modelo(musica, "moveis/speaker", Vector3(x, 0, 0.6), 2.0)
 
 	_montar_clinica()
+	_montar_terreno()
+	_montar_escola()
+	_montar_parque()
 
 	# No jardim, em frente à porta.
 	var fonte := _item("fonte")
@@ -713,6 +989,135 @@ func _montar_clinica() -> void:
 			var raio := Formas.caixa(estrelas, Vector3(0.2, 0.62, 0.1), Vector3(-1.8 + i * 0.9, 3.15, -6.7), Color("ffc928"))
 			raio.rotation_degrees = Vector3(-35, 0, 0)
 			raio.rotate_object_local(Vector3.BACK, deg_to_rad(giro))
+
+
+## O terreno ao lado: a passagem, o caminho de pedra, a cerca em volta e os dois lotes.
+func _montar_terreno() -> void:
+	# Antes da compra, uma placa de venda no jardim.
+	for x in [13.7, 15.3]:
+		Formas.caixa(_jardim_leste, Vector3(0.12, 1.1, 0.12), Vector3(x, 0.45, -1.6), MARROM)
+	_quadro("Terreno\nà venda", Vector3(14.5, 1.25, -1.6), Vector2(2.2, 1.1), Color("4f9d69"), _jardim_leste)
+
+	var terreno := _item("terreno")
+	var vao := PASSAGEM_LESTE - VAO_LESTE / 2.0
+	_lateral(terreno, PAREDE_LESTE, -7.15, vao)
+	_lateral(terreno, PAREDE_LESTE, vao + VAO_LESTE, 7.15)
+	for z in [vao, vao + VAO_LESTE]:
+		Formas.caixa(terreno, Vector3(0.45, 1.4, 0.3), Vector3(PAREDE_LESTE, 0.7, z), CREME)
+		Formas.caixa(terreno, Vector3(0.58, 0.14, 0.42), Vector3(PAREDE_LESTE, 1.45, z), RODAPE)
+	_jardineira(Vector3(12.75, 0, 3.5), 90, terreno)
+	Formas.piso(terreno, "pedra", Rect2(12.0, vao, 0.6, VAO_LESTE), 0.012, 2.2)
+	Formas.piso(terreno, "pedra", Rect2(12.4, -7, 2.0, 14), 0.0, 2.2)
+	Formas.caixa(terreno, Vector3(9.2, 0.1, 14.2), Vector3(17.0, -0.06, 0), Color("b9a68a"))
+	_cerca(terreno, Vector3(12.4, 0, -7.1), Vector3(21.5, 0, -7.1))
+	_cerca(terreno, Vector3(12.4, 0, 7.1), Vector3(21.5, 0, 7.1))
+	_cerca(terreno, Vector3(21.5, 0, -7.1), Vector3(21.5, 0, 7.1))
+	_cerca(terreno, Vector3(14.4, 0, 0), Vector3(21.5, 0, 0))
+	# O jardim cresce junto.
+	_cerca(terreno, Vector3(19, 0, 13.5), Vector3(26, 0, 13.5))
+	_cerca(terreno, Vector3(26, 0, -9), Vector3(26, 0, 13.5))
+	for p in [Vector3(23.6, 0, -5.5), Vector3(24.2, 0, 0.5), Vector3(23.4, 0, 6.2)]:
+		Formas.cilindro(terreno, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), Color("9a7358"))
+		Formas.esfera(terreno, 1.0, p + Vector3(0, 2.0, 0), Color("7fb58a"))
+		Formas.esfera(terreno, 0.62, p + Vector3(0.6, 1.6, 0.3), Color("a5c77f"))
+
+	for id: String in ["adestramento", "parque"]:
+		var lote := Node3D.new()
+		add_child(lote)
+		_lotes[id] = lote
+		var area := ESCOLA if id == "adestramento" else PARQUE
+		var meio := area.get_center()
+		Formas.caixa(lote, Vector3(area.size.x, 0.04, area.size.y), Vector3(meio.x, 0.0, meio.y), Color("cbb89b"))
+		Formas.modelo(lote, "moveis/cardboardBoxClosed", Vector3(meio.x + 1.6, 0.02, meio.y - 1.2), 3.2, 15)
+		Formas.modelo(lote, "moveis/cardboardBoxOpen", Vector3(meio.x + 2.4, 0.02, meio.y + 0.2), 2.8, -25)
+		_placa("Espaço para\n" + ("a escola" if id == "adestramento" else "o parque"), Vector3(meio.x - 0.6, 0.04, meio.y), lote)
+
+
+## Uma placa em pé, inclinada para a câmera.
+func _quadro(texto: String, posicao: Vector3, tamanho: Vector2, cor: Color, pai: Node3D) -> void:
+	var quadro := Node3D.new()
+	quadro.position = posicao
+	quadro.rotation_degrees.x = -40
+	pai.add_child(quadro)
+	Formas.caixa(quadro, Vector3(tamanho.x, tamanho.y, 0.08), Vector3.ZERO, CREME)
+	Formas.caixa(quadro, Vector3(tamanho.x - 0.14, tamanho.y - 0.14, 0.08), Vector3(0, 0, 0.02), cor)
+	var l := Label3D.new()
+	l.text = texto
+	l.font_size = 64
+	l.pixel_size = 0.0055
+	l.modulate = CREME
+	l.outline_size = 0
+	l.position.z = 0.08
+	quadro.add_child(l)
+
+
+## O percurso de obstáculos, na ordem de Mapa.PERCURSO.
+func _montar_escola() -> void:
+	var escola := _item("adestramento")
+	var azul := Color("3f8fd2")
+	var amarelo := Color("ffc928")
+	var vermelho := Color("e4572e")
+	Formas.piso(escola, "grama", ESCOLA, 0.02, 4.0)
+	# A pista de areia por onde o pet corre.
+	for faixa: Rect2 in [Rect2(15.5, -2.0, 5.6, 1.2), Rect2(20.0, -6.1, 1.1, 5.3), Rect2(15.5, -6.1, 5.6, 1.2), Rect2(15.5, -6.1, 1.4, 5.3)]:
+		var meio := faixa.get_center()
+		Formas.caixa(escola, Vector3(faixa.size.x, 0.02, faixa.size.y), Vector3(meio.x, 0.025, meio.y), Color("e6cf9c"))
+	for x: float in SALTOS:
+		for z in [-0.6, 0.6]:
+			Formas.caixa(escola, Vector3(0.1, 0.8, 0.1), Vector3(x, 0.4, LINHA_SALTOS + z), CREME)
+			Formas.caixa(escola, Vector3(0.3, 0.06, 0.24), Vector3(x, 0.05, LINHA_SALTOS + z), azul)
+		for i in 5:
+			Formas.caixa(escola, Vector3(0.07, 0.07, 0.24), Vector3(x, 0.38, LINHA_SALTOS - 0.48 + i * 0.24), vermelho if i % 2 == 0 else CREME)
+	# Rampa em A: metade azul e metade amarela, com a zona de contato nas pontas.
+	var meia := COMPRIMENTO_RAMPA / 2.0
+	var angulo := rad_to_deg(atan2(RAMPA.y, meia))
+	for lado: float in [-1.0, 1.0]:
+		var tabua := Node3D.new()
+		tabua.position = Vector3(RAMPA.x + lado * meia / 2.0, RAMPA.y / 2.0, RAMPA.z)
+		tabua.rotation_degrees.z = -lado * angulo
+		escola.add_child(tabua)
+		var comprida := Vector2(meia, RAMPA.y).length()
+		Formas.caixa(tabua, Vector3(comprida, 0.07, 0.95), Vector3.ZERO, azul)
+		Formas.caixa(tabua, Vector3(comprida * 0.3, 0.075, 0.96), Vector3(lado * comprida * 0.35, 0.003, 0), amarelo)
+		for i in 3:
+			Formas.caixa(tabua, Vector3(0.05, 0.03, 0.9), Vector3(lado * (i * 0.32 - 0.5), 0.045, 0), CREME)
+	for i in BALIZAS.size():
+		Formas.cilindro(escola, 0.05, 0.05, 1.0, Vector3(LINHA_BALIZAS, 0.5, BALIZAS[i]), vermelho if i % 2 == 0 else azul)
+		Formas.cilindro(escola, 0.16, 0.16, 0.05, Vector3(LINHA_BALIZAS, 0.05, BALIZAS[i]), CREME)
+	# O pódio dos formados, no meio da volta.
+	for degrau: Array in [[0.0, 0.5, "ffc928"], [-0.72, 0.34, "cfd6dc"], [0.72, 0.22, "c98a4b"]]:
+		Formas.caixa(escola, Vector3(0.7, degrau[1], 0.6), Vector3(18.4 + degrau[0], degrau[1] / 2.0, -4.0), Color(degrau[2]))
+	_placa("Escola", Vector3(18.4, 0.04, -2.8), escola)
+
+
+func _montar_parque() -> void:
+	var parque := _item("parque")
+	Formas.piso(parque, "grama", PARQUE, 0.02, 4.0)
+	Formas.caixa(parque, Vector3(0.12, 0.1, 2.2), Vector3(14.45, 0.05, 1.5), RODAPE)
+	Formas.caixa(parque, Vector3(0.12, 0.1, 2.0), Vector3(14.45, 0.05, 5.8), RODAPE)
+	# Árvore com balanço de pneu, no canto do fundo.
+	var arvore := Vector3(20.2, 0, 1.3)
+	Formas.cilindro(parque, 0.24, 0.16, 1.7, arvore + Vector3(0, 0.85, 0), Color("9a7358"))
+	for copa: Vector4 in [Vector4(0, 2.3, 0, 0.95), Vector4(0.5, 1.9, 0.3, 0.55), Vector4(-0.5, 2.0, 0.3, 0.55)]:
+		Formas.esfera(parque, copa.w, arvore + Vector3(copa.x, copa.y, copa.z), Color("a5c77f"))
+	Formas.caixa(parque, Vector3(1.5, 0.1, 0.1), arvore + Vector3(-0.8, 1.45, 0.1), Color("9a7358"))
+	Formas.caixa(parque, Vector3(0.03, 0.75, 0.03), arvore + Vector3(-1.4, 1.05, 0.1), Color("d9c7a0"))
+	var pneu := TorusMesh.new()
+	pneu.inner_radius = 0.15
+	pneu.outer_radius = 0.32
+	pneu.rings = 12
+	pneu.ring_segments = 6
+	Formas.peca(parque, pneu, arvore + Vector3(-1.4, 0.5, 0.1), Color("4a4038")).rotation_degrees.x = 90
+	# Laguinho raso, banco e brinquedos.
+	Formas.cilindro(parque, 1.15, 1.15, 0.06, Vector3(19.4, 0.03, 5.2), Color("cfc8bd"))
+	Formas.cilindro(parque, 1.0, 1.0, 0.03, Vector3(19.4, 0.07, 5.2), Color("6fc3dd"))
+	Formas.modelo(parque, "moveis/bench", Vector3(17.2, 0, 0.6), 2.2, 0)
+	Formas.esfera(parque, 0.24, Vector3(16.2, 0.24, 5.9), Color("ffc928"))
+	Formas.caixa(parque, Vector3(0.55, 0.12, 0.12), Vector3(17.6, 0.08, 4.4), CREME)
+	for x in [17.32, 17.88]:
+		for z in [4.32, 4.48]:
+			Formas.esfera(parque, 0.1, Vector3(x, 0.09, z), CREME)
+	_placa("Parque", Vector3(17.4, 0.04, 2.3), parque)
 
 
 func _placa(texto: String, posicao: Vector3, pai: Node3D = self) -> void:

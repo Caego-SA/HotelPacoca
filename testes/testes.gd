@@ -22,7 +22,11 @@ func _rodar() -> void:
 	_testar_eventos_e_amizade()
 	await _testar_novidades_do_dia()
 	await _testar_clinica()
+	await _testar_estadias()
+	await _testar_expansao()
 	_testar_desafios()
+	await _testar_especies_novas()
+	await _testar_partes_juntas()
 	await _testar_tres_dias()
 	await _testar_progressao_longa()
 	await _testar_depois_do_nivel_10()
@@ -110,7 +114,7 @@ func _testar_regras() -> void:
 ## O jogo chama as animações pelo nome, e o jogo salvo guarda o número da pelagem.
 func _testar_personagens() -> void:
 	var em_pet := ["idle", "walk", "run", "eat", "sleep", "positive", "scared", "shake"]
-	for especie in ["cao", "gato"]:
+	for especie: String in Personagens.PELAGENS:
 		_confere(Personagens.PELAGENS[especie].size() == 5, "cinco pelagens de " + especie)
 		for pelo in 5:
 			var corpo := Node3D.new()
@@ -197,12 +201,17 @@ func _testar_funcionarios() -> void:
 		if funcao == "veterinario":
 			h.partida.itens.assign(["clinica", "tratamento"])
 			h.partida.estoque.merge({"vacina": 1, "kit": 1})
+		if funcao == "adestrador":
+			h.partida.itens.assign(["terreno", "adestramento"])
 		var a := _hospede("cao")
 		var b := _hospede("cao", "brincalhao")
 		a.sujeiras = [5.0, 60.0]
 		if funcao == "veterinario":
 			a.pedidos.append(Regras._pedido("vacina", 10.0))
 			b.pedidos.append(Regras._pedido("tratamento", 10.0))
+		elif funcao == "adestrador":
+			a.pedidos.append(Regras._pedido("aula", 10.0))
+			b.pedidos.append(Regras._pedido("aula", 10.0))
 		_abrir(h, [a, b])
 		h.jogador.position = Vector3(0, 0, 0)
 		h.avancar(280)
@@ -213,6 +222,7 @@ func _testar_funcionarios() -> void:
 			"monitor": ok = h.pets.all(func(p: Pet) -> bool: return not p.pendente("brincar"))
 			"limpeza": ok = h.sujeiras.is_empty()
 			"veterinario": ok = h.partida.estoque.vacina == 0 and h.partida.estoque.kit == 0
+			"adestrador": ok = h.pets.all(func(p: Pet) -> bool: return p.aulas() == 1)
 		_confere(ok, funcao + " cumpre a função")
 		_confere(h.pets.all(func(p: Pet) -> bool: return p.lugar == Pet.Lugar.ESPACO), funcao + " devolve os pets aos espaços")
 		h.free()
@@ -318,6 +328,55 @@ func _testar_espacos() -> void:
 		h.avancar(1.0)
 		_confere((h.jogador.position.z < Mapa.GRADE) == is_equal_approx(x, Mapa.centro_espaco(1).x), "só o portão deixa passar")
 	h.free()
+	await process_frame
+
+
+## Estadias, aulas, espécies novas e noite no mesmo hotel.
+func _testar_partes_juntas() -> void:
+	var h := _hotel()
+	h.partida.dia = 20
+	h.partida.nivel = 15
+	h.partida.espacos = 6
+	h.partida.itens.assign(["terreno", "adestramento", "parque", "viveiro", "toca"])
+	var aluno := _paciente("aula")
+	aluno.merge({"nome": "Thor", "dias": 3}, true)
+	var passaro := _paciente("")
+	passaro.merge({"nome": "Piu", "especie": "passaro"}, true)
+	_abrir(h, [aluno, passaro])
+	h.avancar(0.1)
+	h.guiar(h.jogador, h.pets[0])
+	h.jogador.position = Mapa.PONTO_AULA
+	h.jogador.apertar_cuidar()
+	h.avancar(Regras.DURACAO.aula + 0.2)
+	_confere(h.pets[0].tudo_feito(), "o hóspede de estadia longa faz aula")
+	h.encerrar_dia()
+	h.anoitecer()
+	_confere(h.pets.size() == 1 and h.pets[0].espaco == 0 and h.pets[0].hospede.aulas == 1, "dorme no espaço e lembra a aula")
+	h.passar_noite(0.1)
+	_confere(h.mapa._mobilias[1].cama.visible and not h.mapa._mobilias[1].passaro.visible, "o espaço do pássaro que saiu volta ao comum")
+	h.free()
+
+	var p := Partida.new()
+	p.semente = 4
+	p.espacos = 8
+	p.nivel = 20
+	p.itens.assign(["terreno", "adestramento", "viveiro", "toca"])
+	var alunos := 0
+	for dia in range(20, 60):
+		p.dia = dia
+		var hoje := p.hospedes()
+		p.hospedados.clear()
+		var nomes := {}
+		for i in hoje.size():
+			var x := hoje[i]
+			nomes[x.nome] = true
+			_confere(x.dias == 1 or x.especie == "cao", "pássaros e hamsters ficam um dia")
+			alunos += int(x.dia_da_estadia > 1 and Regras.pede(x, "aula"))
+			p.anotar_visita(x, 0)
+			if Regras.dorme_no_hotel(x):
+				p.hospedar(x, i, 80.0)
+		_confere(nomes.size() == hoje.size() and hoje.size() == p.quantos_hospedes(), "a lotação continua certa com todas as espécies")
+	_confere(alunos > 5, "quem dorme no hotel também pede aulas (%d)" % alunos)
 	await process_frame
 
 
@@ -546,6 +605,281 @@ func _testar_clinica() -> void:
 	await process_frame
 
 
+## Alguns cães ficam por mais dias: dormem no hotel e continuam no mesmo espaço no dia seguinte.
+func _testar_estadias() -> void:
+	var p := Partida.new()
+	p.semente = 5
+	p.espacos = 8
+	_confere(p.hospedes().all(func(h: Dictionary) -> bool: return h.dias == 1), "no primeiro dia ninguém dorme no hotel")
+	var duracoes := {}
+	for dia in range(2, 60):
+		p.dia = dia
+		var hoje := p.hospedes()
+		var nomes := {}
+		var dormiram := p.hospedados.duplicate()
+		p.hospedados.clear()
+		for i in hoje.size():
+			var h := hoje[i]
+			nomes[h.nome] = true
+			duracoes[h.dias] = true
+			_confere(h.dias == 1 or h.especie == "cao", "só os cães ficam por mais dias")
+			_confere((h.dia_da_estadia > 1) == (i < dormiram.size()) and h.dia_da_estadia <= h.dias, "quem dormiu vem primeiro na lista")
+			_confere(Regras.pede(h, "comida") and Regras.pede(h, "remedio") == (h.especial == "remedio"), "todo dia tem uma rotina nova")
+			p.anotar_visita(h, 0)
+			if Regras.dorme_no_hotel(h):
+				p.hospedar(h, i, 90.0)
+		_confere(nomes.size() == hoje.size() and hoje.size() == p.quantos_hospedes(), "o hotel não passa da lotação nem repete hóspede")
+		_confere(p.hospedados.size() <= 4, "metade dos espaços recebe gente nova")
+	_confere(duracoes.size() == Regras.ESTADIA_MAXIMA, "há estadias de todas as durações (%s)" % [duracoes.keys()])
+
+	while p.hospedados.is_empty():
+		p.dia += 1
+		for h in p.hospedes():
+			if Regras.dorme_no_hotel(h):
+				p.hospedar(h, 2, 90.0)
+	p.completar_objetivos()
+	p.salvar("user://estadias.json")
+	var lida := Partida.carregar("user://estadias.json")
+	_confere(JSON.stringify(lida.para_dados()) == JSON.stringify(p.para_dados()) and str(lida.hospedes()) == str(p.hospedes()), "quem dorme no hotel é salvo")
+	var antiga: Dictionary = JSON.parse_string(JSON.stringify(p.para_dados()))
+	antiga.erase("hospedados")
+	var q := Partida.de_dados(antiga)
+	_confere(q.hospedados.is_empty() and q.hospedes().size() == q.quantos_hospedes(), "jogo salvo antes das estadias continua valendo")
+
+	var h := _hotel()
+	h.partida.dia = 5
+	h.partida.espacos = 6
+	var fica := _paciente("")
+	fica.merge({"nome": "Thor", "dias": 3}, true)
+	var sem_espaco := _paciente("")
+	sem_espaco.merge({"nome": "Bidu", "dias": 2}, true)
+	var vai := _paciente("")
+	vai.nome = "Mel"
+	_abrir(h, [vai, fica, sem_espaco])
+	h.pets[2].espaco = -1
+	h.pets[1].satisfacao = 100.0
+	h.encerrar_dia()
+	_confere(h.resumo.dormem == ["Thor", "Bidu"] and h.resumo.contas.size() == 3 and h.resumo.contas[1].valor > 0, "quem fica paga a diária e dorme no hotel")
+	h.anoitecer()
+	_confere(h.fase == Hotel.Fase.NOITE and h.pets.size() == 2 and h.sujeiras.is_empty(), "de noite só ficam os hóspedes que dormem")
+	_confere(h.pets[0].espaco == 1 and h.pets[1].espaco == 0, "cada um dorme em um espaço, mesmo quem não tinha")
+	for i in 40:
+		h.passar_noite(0.1)
+	_confere(h.fase == Hotel.Fase.NOITE and h.pets.all(func(x: Pet) -> bool: return x._animacoes.current_animation == "sleep" and x._chegou()), "os hóspedes dormem na cama")
+	for i in 60:
+		h.passar_noite(0.1)
+	_confere(h.fase == Hotel.Fase.PREPARAR and h.partida.dia == 6, "depois da noite vem o dia seguinte")
+	h.abrir_hotel()
+	_confere(h.pets.size() == 2 and h.pets[0].hospede.nome == "Thor" and h.pets[0].hospede.dia_da_estadia == 2 and h.pets[0].satisfacao == 85.0, "de manhã continuam no espaço, descansados")
+	_confere(h.pets.size() + h._chegadas.size() == h.partida.quantos_hospedes(), "o resto da lotação chega durante o dia")
+	h.partida.estoque.racao = 9
+	h.avancar(26)
+	_confere(h.pets[0].pendente("comida") and h.impedimento("comida", h.pets[0], h.jogador) == "", "quem dormiu pede comida de novo")
+	h._chegadas.clear()
+	h.encerrar_dia()
+	_confere("Thor" in h.resumo.dormem and not "Bidu" in h.resumo.dormem, "no último dia da estadia, vai embora")
+	_confere(h.partida.clientes["Thor"].visitas == 1, "a estadia longa conta como uma visita")
+	h.free()
+	await process_frame
+
+
+## O terreno ao lado, a escola de adestramento e o parque.
+func _testar_expansao() -> void:
+	var p := Partida.new()
+	p.semente = 5
+	p.dia = 20
+	p.espacos = 8
+	p.nivel = 20
+	p.moedas = 40000
+	var antes := p.hospedes()
+	_confere(not p.comprar_item("adestramento") and not p.comprar_item("parque") and not p.contratar("adestrador"), "o terreno vem antes dos anexos")
+	_confere(antes.all(func(h: Dictionary) -> bool: return not Regras.pede(h, "aula")), "sem a escola ninguém pede aula")
+	var vagas := p.limite_funcionarios()
+	_confere(p.comprar_item("terreno") and p.limite_funcionarios() == vagas + 1, "o terreno dá mais uma vaga de funcionário")
+	_confere(p.comprar_item("adestramento") and p.comprar_item("parque") and p.contratar("adestrador"), "com o terreno, os anexos ficam à venda")
+	var depois := p.hospedes()
+	_confere(str(depois) == str(p.hospedes()), "as aulas não mudam ao recarregar")
+	for i in depois.size():
+		_confere(depois[i].nome == antes[i].nome and str(depois[i].pedidos.slice(0, antes[i].pedidos.size())) == str(antes[i].pedidos), "comprar a escola não troca hóspedes nem pedidos")
+	var aulas := 0
+	for dia in range(20, 40):
+		p.dia = dia
+		var hoje := p.hospedes().filter(func(h: Dictionary) -> bool: return Regras.pede(h, "aula")).size()
+		aulas += hoje
+		_confere(hoje <= Regras.AULAS_POR_DIA, "há um limite de aulas por dia")
+	_confere(aulas > 30, "os pets pedem aulas (%d em 20 dias)" % aulas)
+
+	# As aulas ficam no álbum, e um jogo salvo sem elas continua valendo.
+	var aluno := p.hospedes()[0]
+	p.anotar_visita(aluno, 0, false, 1)
+	p.anotar_visita(aluno, 0, false, 2)
+	_confere(p.hospedes()[0].formado, "três aulas formam o pet")
+	p.completar_objetivos()
+	p.salvar("user://escola.json")
+	var lida := Partida.carregar("user://escola.json")
+	_confere(JSON.stringify(lida.para_dados()) == JSON.stringify(p.para_dados()) and lida.clientes[aluno.nome].aulas == 3, "as aulas são salvas")
+	var antiga: Dictionary = JSON.parse_string(JSON.stringify(p.para_dados()))
+	antiga.itens = ["estatua", "clinica"]
+	antiga.funcionarios = ["veterinario", "limpeza"]
+	antiga.clientes[aluno.nome].erase("aulas")
+	var q := Partida.de_dados(antiga)
+	_confere(q.clientes[aluno.nome].aulas == 0 and q.itens == ["estatua", "clinica"] and q.funcionarios.size() == 2 and not q.hospedes()[0].formado, "jogo salvo antes da escola continua valendo")
+	_confere(q.comprar_item("terreno") and q.comprar_item("adestramento") and q.contratar("adestrador"), "quem já tinha um hotel pode expandir")
+
+	# Uma aula de cada vez, com o jogador.
+	var h := _hotel()
+	h.partida.itens.assign(["terreno", "adestramento"])
+	h.partida.objetivos.clear()
+	var veterano := _paciente("aula")
+	veterano.merge({"nome": "veterano", "aulas": 2}, true)
+	h.partida.anotar_visita(veterano, 0, false, 2)
+	_abrir(h, [veterano, _paciente("aula")])
+	h.avancar(0.1)
+	for i in 2:
+		h.guiar(h.jogador, h.pets[i])
+		h.jogador.position = Mapa.PONTO_AULA
+		_confere(h.jogador.opcao_cuidar().get("tipo") == "aula", "na escola, E dá aula")
+		h.jogador.apertar_cuidar()
+		h.avancar(1.0)
+		if i == 0:
+			_confere(h.pets[0].treinando() and h.impedimento("aula", h.pets[1], h.jogador) != "", "o pet corre o percurso, um de cada vez")
+			h.jogador.cancelar()
+			_confere(not h.pets[0].treinando() and h.pets[0].pendente("aula"), "andar cancela a aula")
+			h.jogador.apertar_cuidar()
+		h.avancar(Regras.DURACAO.aula + 0.1)
+		_confere(h.pets[i].tudo_feito() and not h.pets[i].treinando(), "a aula termina")
+		h.deixar_no_espaco(h.jogador, i)
+	_confere(h.pets[0].hospede.formado and h.pets[0].aulas() == 3 and h.pets[1].aulas() == 1, "a terceira aula forma o pet")
+	_confere(not Regras.se_estranham(h.pets[0].hospede, _hospede("gato", "territorial")), "formado não se estranha com ninguém")
+	h.encerrar_dia()
+	_confere(h.resumo.escola == 2 * Regras.VALOR_AULA + Regras.PREMIO_FORMATURA and h.partida.moedas == Regras.MOEDAS_INICIAIS + h.resumo.recebido + h.resumo.escola, "a escola paga à parte")
+	_confere(h.partida.clientes["veterano"].aulas == 3 and h.partida.clientes["cao"].aulas == 1, "as aulas vão para o álbum")
+	h.free()
+
+	# Cães no parque e gatos na área comum brincam ao mesmo tempo sem brigar.
+	h = _hotel()
+	_abrir(h, [_hospede("cao"), _hospede("gato")])
+	h.guiar(h.jogador, h.pets[0])
+	_confere(not h.soltar_na_area(h.jogador, 1), "sem comprar, não há parque")
+	h.partida.itens.assign(["terreno", "parque"])
+	_confere(h.soltar_na_area(h.jogador, 1), "o parque recebe pets")
+	h.guiar(h.jogador, h.pets[1])
+	h.soltar_na_area(h.jogador)
+	for x in h.pets:
+		x.position = Mapa.ENTRADA_AREA[x.area]
+	h.avancar(20.0)
+	_confere(h.pets.all(func(x: Pet) -> bool: return x.brigas == 0 and Mapa.area_em(x.position) == x.area), "quem brinca em lugares diferentes não se estranha")
+	h.free()
+
+	# Do fundo da escola ao hotel, e de volta, só pela passagem da parede leste.
+	h = _hotel()
+	h.partida.itens.assign(["terreno", "adestramento", "parque"])
+	h.partida.funcionarios.assign(["limpeza"])
+	_abrir(h, [])
+	var pontos := [Vector3(20.6, 0, -6), Vector3(4.6, 0, 6), Vector3(20.5, 0, 6), Vector3(17, 0, -3), Vector3(-9, 0, -3.3), Vector3(16, 0, 1), Vector3(11.4, 0, 3), Vector3(14, 0, -6.4), Mapa.centro_espaco(3)]
+	for ponto: Vector3 in pontos:
+		var chegou := false
+		var furou := false
+		for passo in 1200:
+			var de := h.equipe[0].position
+			chegou = h.equipe[0]._ir(ponto, 0.4, 1.0 / 30.0)
+			var ate := h.equipe[0].position
+			if (de.x > Mapa.PAREDE_LESTE) != (ate.x > Mapa.PAREDE_LESTE):
+				furou = furou or absf(ate.z - Mapa.PASSAGEM_LESTE) > Mapa.VAO_LESTE / 2.0
+			if chegou:
+				break
+		_confere(chegou and not furou, "há caminho até %s (parou em %s)" % [ponto, h.equipe[0].position])
+	h.free()
+	h = _hotel()
+	_abrir(h, [])
+	h.jogador.position = Vector3(11, 0, Mapa.PASSAGEM_LESTE)
+	h.jogador.comando = Vector2(1, 0)
+	h.avancar(2.0)
+	_confere(h.jogador.position.x < 12.0, "sem o terreno, a parede leste é fechada")
+	h.free()
+	await process_frame
+
+
+func _testar_especies_novas() -> void:
+	# Um jogo salvo antes dos pássaros e hamsters, com o álbum de cães e gatos completo.
+	var p := Partida.new()
+	p.semente = 5
+	p.dia = 30
+	p.espacos = 8
+	p.nivel = 12
+	p.moedas = 5000
+	for nome: String in Regras.NOMES:
+		p.anotar_visita(_hospede("cao").merged({"nome": nome}, true), 1)
+	var antiga := p.para_dados().duplicate(true)
+	antiga.estoque.erase("sementes")
+	p = Partida.de_dados(JSON.parse_string(JSON.stringify(antiga)))
+	_confere(p.estoque.sementes == 0 and p.clientes.size() == Regras.NOMES.size() and p.moedas == antiga.moedas, "jogo salvo antes dos pássaros continua valendo")
+	var antes := p.hospedes()
+	_confere(antes.all(func(h: Dictionary) -> bool: return h.especie in ["cao", "gato"]), "sem a compra só chegam cães e gatos")
+	_confere(not p.comprar_suprimento("sementes", 1), "sementes só se vendem depois da compra")
+	_confere(p.comprar_item("viveiro") and p.comprar_item("toca") and p.comprar_suprimento("sementes", 1), "o nível libera o viveiro e a toca")
+	var depois := p.hospedes()
+	for especie in Regras.ESPECIES_NOVAS:
+		_confere(depois.any(func(h: Dictionary) -> bool: return h.especie == especie), "o primeiro %s vem logo depois da compra" % especie)
+	for i in depois.size():
+		_confere(depois[i].especie in Regras.ESPECIES_NOVAS or str(depois[i]) == str(antes[i]), "a compra não muda os cães e gatos do dia")
+
+	var vindas := {"passaro": 0, "hamster": 0}
+	for dia in range(30, 70):
+		p.dia = dia
+		var hoje := p.hospedes()
+		_confere(str(hoje) == str(p.hospedes()), "pássaros e hamsters não mudam ao recarregar")
+		var nomes := {}
+		var banhos := 0
+		for h in hoje:
+			nomes[h.nome] = true
+			banhos += int(Regras.pede(h, "banho"))
+			_confere((h.especial == "remedio") == Regras.pede(h, "remedio"), "só pede remédio quem precisa, em todas as espécies")
+			if h.especie in vindas:
+				vindas[h.especie] += 1
+				_confere(h.especie != "hamster" or not Regras.pede(h, "banho"), "hamster não pede banho")
+				var c: Dictionary = p.clientes.get(h.nome, h)
+				_confere(c.especie == h.especie and c.pelo == h.pelo and c.temperamento == h.temperamento, "o pequeno que volta é o mesmo")
+		_confere(nomes.size() == hoje.size() and p.necessidade().xampu == banhos, "nomes e xampu do dia batem")
+		for h in hoje:
+			p.anotar_visita(h, 1)
+	_confere(vindas.values().all(func(n: int) -> bool: return n > 15 and n <= 80), "as espécies novas aparecem com frequência (%s)" % vindas)
+	_confere(p.clientes.keys().all(func(n: String) -> bool: return n in Regras.nomes_do_album(p.itens)), "todos cabem no álbum")
+	_confere(JSON.stringify(Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados()))).para_dados()) == JSON.stringify(p.para_dados()), "os pequenos são salvos")
+
+	_confere(not Regras.se_estranham(_hospede("passaro"), _hospede("hamster")), "pássaro e hamster convivem")
+	_confere(Regras.se_estranham(_hospede("passaro"), _hospede("gato")) and Regras.se_estranham(_hospede("hamster"), _hospede("cao")), "pequenos se estranham com cães e gatos")
+
+	var h := _hotel()
+	_abrir(h, [_hospede("passaro"), _hospede("hamster"), _hospede("gato")])
+	h.jogador.position = Vector3(0, 0, 2)
+	for q in h.pets:
+		q.hospede.pedidos.clear()
+	h.avancar(8)
+	_confere(is_equal_approx(h.pets[0]._corpo.position.y, Mapa.POLEIRO) and not h.pets[1]._bola.visible, "o pássaro fica no poleiro e o hamster sai da bolinha")
+	for i in 3:
+		var especie: String = h.pets[i].hospede.especie
+		_confere(h.mapa._banheiros[i].keys().all(func(e: String) -> bool: return h.mapa._banheiros[i][e].visible == (e == especie)), "banheiro próprio: " + especie)
+		var mobilia := "cama" if especie == "gato" else especie
+		_confere(h.mapa._mobilias[i].keys().all(func(e: String) -> bool: return h.mapa._mobilias[i][e].visible == (e == mobilia)), "espaço próprio: " + especie)
+	_confere(not h.vizinho_incomoda(h.pets[0]) and h.vizinho_incomoda(h.pets[1]), "só o vizinho gato incomoda o hamster")
+	h.pets[0].hospede.pedidos.append(Regras._pedido("comida", 0.0))
+	h.avancar(0.1)
+	h.partida.estoque.racao = 5
+	_confere(h.impedimento("comida", h.pets[0], h.jogador) == "Acabaram as sementes", "pássaro não come ração")
+	h.partida.estoque.sementes = 1
+	h.concluir_cuidado("comida", h.pets[0], h.jogador)
+	_confere(h.partida.estoque.sementes == 0 and h.partida.estoque.racao == 5, "pássaro come sementes")
+	h.pets[0]._sujeiras = [0.0]
+	h.avancar(12)
+	_confere(h.sujeira_no_banheiro(0) != null, "o pássaro usa a bandeja")
+	h.guiar(h.jogador, h.pets[1])
+	h.avancar(4)
+	_confere(h.pets[1]._bola.visible, "fora do espaço o hamster anda na bolinha")
+	h.free()
+	await process_frame
+
+
 func _testar_desafios() -> void:
 	for semente in 20:
 		var vistos := {}
@@ -630,6 +964,7 @@ func _testar_depois_do_nivel_10() -> void:
 	var r := _jogar(3, false, 25, 0.8, p)
 	print("25 dias depois do nível 10: ", r)
 	_confere(r.nivel_por_dia[24] >= 17, "a clínica e os desafios fazem o hotel crescer até perto do nível 20")
+	_confere("adestramento" in p.itens and p.clientes.values().any(func(c: Dictionary) -> bool: return c.aulas > 0), "a escola entra em uso")
 	_confere("clinica" in p.itens and "pronto_socorro" in p.itens, "o dinheiro volta a ter uso")
 	await process_frame
 
@@ -654,6 +989,8 @@ func _jogar(semente: int, descuidado: bool, dias := 3, hesitacao := 0.0, de: Par
 		while h.fase == Hotel.Fase.DIA:
 			robo.decidir(1.0 / 30.0)
 			h.avancar(1.0 / 30.0)
+		h.anoitecer()
+		h.passar_noite(1.0)
 		total.dias += 1
 		total.recebido += h.resumo.recebido
 		var soma := 0.0

@@ -7,7 +7,7 @@ const ARQUIVO := "user://partida.json"
 var semente := 0
 var dia := 1
 var moedas := Regras.MOEDAS_INICIAIS
-var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0, "vacina": 0, "kit": 0}
+var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0, "sementes": 0, "vacina": 0, "kit": 0}
 var espacos := Regras.ESPACOS_INICIAIS
 ## Índice do espaço à esquerda de cada divisória.
 var divisorias: Array[int] = []
@@ -17,8 +17,11 @@ var funcionarios: Array[String] = []
 var nivel := 1
 var reputacao := 0
 var objetivos: Array[Dictionary] = []
-## O álbum: nome -> {especie, temperamento, especial, pelo, visitas, coracoes, ultimo, vacinado}.
+## O álbum: nome -> {especie, temperamento, especial, pelo, visitas, coracoes, ultimo, vacinado, aulas}.
 var clientes := {}
+## Quem dormiu no hotel e continua hoje: {nome, especie, temperamento, especial, pelo, vip,
+## dias, dia_da_estadia, espaco, satisfacao}.
+var hospedados: Array[Dictionary] = []
 ## Se o desafio de hoje foi aceito. Não vai para o jogo salvo, que só é gravado no fim do dia.
 var desafio_aceito := false
 
@@ -30,13 +33,29 @@ static func nova() -> Partida:
 	return p
 
 
+## Quantos pets o hotel cuida hoje, somando quem dormiu nele e quem chega.
 func quantos_hospedes() -> int:
 	return mini(espacos, Regras.HOSPEDES_NO_PRIMEIRO_DIA + dia - 1)
 
 
+## Primeiro quem dormiu no hotel, com `espaco` e `satisfacao`; depois quem chega.
 func hospedes() -> Array[Dictionary]:
-	var lista := Regras.gerar_hospedes(semente, dia, quantos_hospedes(), liberado("vip"), clientes)
+	var lista: Array[Dictionary] = []
+	for h in hospedados:
+		lista.append(Regras.acordar(h, semente, dia, clientes))
+	var chegam := Regras.gerar_hospedes(semente, dia, maxi(0, quantos_hospedes() - lista.size()), liberado("vip"), clientes,
+			hospedados.map(func(h: Dictionary) -> String: return h.nome))
+	var vagas := floori(espacos * Regras.PARTE_ESTADIAS) - lista.size()
+	for h in chegam:
+		if h.dias > 1:
+			vagas -= 1
+			if vagas < 0:
+				h.dias = 1
+	# Depois das vagas: a troca não muda a estadia dos outros.
+	Regras.trazer_especies_novas(chegam, semente, dia, itens, clientes)
+	lista.append_array(chegam)
 	Regras.casos_da_clinica(lista, semente, dia, itens, clientes)
+	Regras.aulas_do_dia(lista, semente, dia, itens, clientes)
 	return lista
 
 
@@ -44,20 +63,31 @@ func evento() -> String:
 	return Regras.evento(semente, dia)
 
 
+## Guarda para amanhã um hóspede que dorme no hotel.
+func hospedar(hospede: Dictionary, espaco: int, satisfacao: float) -> void:
+	hospedados.append({
+		"nome": hospede.nome, "especie": hospede.especie, "temperamento": hospede.temperamento, "especial": hospede.especial,
+		"pelo": hospede.pelo, "vip": hospede.vip, "dias": hospede.dias, "dia_da_estadia": hospede.dia_da_estadia + 1,
+		"espaco": espaco, "satisfacao": Regras.satisfacao_ao_acordar(satisfacao),
+	})
+
+
 # --- Amizade ---
 
-## Anota a estadia no álbum. Devolve quantos corações o pet ganhou.
-func anotar_visita(hospede: Dictionary, novos: int, vacinado := false) -> int:
+## Anota o dia do pet no álbum; uma estadia longa conta como uma visita só. Devolve quantos corações o pet ganhou.
+func anotar_visita(hospede: Dictionary, novos: int, vacinado := false, aulas := 0) -> int:
 	var c: Dictionary = clientes.get_or_add(hospede.nome, {
 		"especie": hospede.especie, "temperamento": hospede.temperamento, "especial": hospede.especial,
-		"pelo": hospede.pelo, "visitas": 0, "coracoes": 0, "ultimo": 0, "vacinado": 0,
+		"pelo": hospede.pelo, "visitas": 0, "coracoes": 0, "ultimo": 0, "vacinado": 0, "aulas": 0,
 	})
 	var antes: int = c.coracoes
 	c.coracoes = mini(Regras.CORACOES_MAXIMO, antes + novos)
-	c.visitas += 1
+	if hospede.dia_da_estadia == 1:
+		c.visitas += 1
 	c.ultimo = dia
 	if vacinado:
 		c.vacinado = dia
+	c.aulas = mini(Regras.TRUQUES.size(), c.aulas + aulas)
 	if c.coracoes == Regras.CORACOES_MAXIMO and antes < Regras.CORACOES_MAXIMO:
 		moedas += Regras.PRESENTE_MELHOR_AMIGO
 	return c.coracoes - antes
@@ -121,8 +151,8 @@ func necessidade() -> Dictionary:
 	for tipo in estoque:
 		n[tipo] = 0
 	for h in hospedes():
-		n["racao_especial" if h.especial == "dieta" else "racao"] += 2
-		n.xampu += 1
+		n[Regras.racao_de(h)] += 2
+		n.xampu += 1 if Regras.pede(h, "banho") else 0
 		for servico in Regras.SERVICOS:
 			if Regras.pede(h, servico):
 				n[Regras.SERVICOS[servico].suprimento] += 1
@@ -143,9 +173,9 @@ func preco_suprimento(tipo: String) -> int:
 	return ceili(preco / 2.0) if evento() == "feira" else preco
 
 
-## Os suprimentos da clínica só aparecem depois da compra que os usa.
+## Alguns suprimentos só aparecem depois da compra que os usa.
 func vende(tipo: String) -> bool:
-	return liberado(tipo) and (not Regras.SUPRIMENTO_EXIGE.has(tipo) or Regras.SUPRIMENTO_EXIGE[tipo] in itens)
+	return liberado(tipo) and (not Regras.SUPRIMENTO_EXIGE.has(tipo) or Regras.SUPRIMENTO_EXIGE[tipo].any(func(id: String) -> bool: return id in itens))
 
 
 func comprar_suprimento(tipo: String, quantidade: int) -> bool:
@@ -190,7 +220,7 @@ func comprar_espaco() -> bool:
 
 
 func limite_funcionarios() -> int:
-	return Regras.FUNCIONARIOS_MAXIMO + (1 if "sala_equipe" in itens else 0)
+	return Regras.FUNCIONARIOS_MAXIMO + int("sala_equipe" in itens) + int("terreno" in itens)
 
 
 func pode_contratar(funcao: String) -> bool:
@@ -257,6 +287,7 @@ func para_dados() -> Dictionary:
 		"espacos": espacos, "divisorias": divisorias, "comedouros": comedouros,
 		"itens": itens, "funcionarios": funcionarios,
 		"nivel": nivel, "reputacao": reputacao, "objetivos": objetivos, "clientes": clientes,
+		"hospedados": hospedados,
 	}
 
 
@@ -286,8 +317,14 @@ static func de_dados(d: Dictionary) -> Partida:
 		p.clientes[str(nome)] = {
 			"especie": str(c.especie), "temperamento": str(c.temperamento), "especial": str(c.especial),
 			"pelo": int(c.pelo), "visitas": int(c.visitas), "coracoes": int(c.coracoes), "ultimo": int(c.ultimo),
-			"vacinado": int(c.get("vacinado", 0)),
+			"vacinado": int(c.get("vacinado", 0)), "aulas": int(c.get("aulas", 0)),
 		}
+	for h in d.get("hospedados", []):
+		p.hospedados.append({
+			"nome": str(h.nome), "especie": str(h.especie), "temperamento": str(h.temperamento), "especial": str(h.especial),
+			"pelo": int(h.pelo), "vip": bool(h.vip), "dias": int(h.dias), "dia_da_estadia": int(h.dia_da_estadia),
+			"espaco": int(h.espaco), "satisfacao": int(h.satisfacao),
+		})
 	for f in d.funcionarios:
 		p.funcionarios.append(str(f))
 	p.completar_objetivos()

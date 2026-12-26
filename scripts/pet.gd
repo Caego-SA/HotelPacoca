@@ -5,6 +5,8 @@ extends Node3D
 enum Lugar { RECEPCAO, ESPACO, GUIADO, AREA }
 
 const COLEIRAS := {"calmo": "3f8fd2", "brincalhao": "f2c14e", "territorial": "d6392f"}
+const ALTURA_VOO := 0.75
+const RAIO_BOLA := 0.36
 
 var hospede: Dictionary
 var satisfacao := Regras.SATISFACAO_INICIAL
@@ -15,6 +17,11 @@ var guia: Pessoa = null
 var tempo := 0.0
 var tomando_banho := false
 var na_mesa := false
+## Parte do percurso da escola já feita, de 0 a 1, ou -1 fora da aula.
+var treino := -1.0
+var aulas_hoje := 0
+## Onde está brincando, em Mapa.AREAS.
+var area := 0
 ## Segundos passados na área comum com um pet doente.
 var exposicao := 0.0
 var vacinado_hoje := false
@@ -30,6 +37,8 @@ var carinhos := 0
 var pausa_carinho := 0.0
 ## Lugar na recepção para onde caminha ao chegar.
 var vaga := Vector3.ZERO
+## De noite, dorme mesmo se o dia não foi bom.
+var dormindo := false
 ## Multiplica as perdas; as caminhas macias o reduzem.
 var conforto := 1.0
 ## O que vai fazer no próprio espaço, em ordem: {tipo: "comer" ou "banheiro", resta}.
@@ -37,6 +46,8 @@ var afazeres: Array[Dictionary] = []
 var _sujeiras: Array = []
 var _destino := Vector3.ZERO
 var _corpo: Node3D
+## A bolinha em que o hamster passeia fora do espaço, ou null.
+var _bola: Node3D
 var _animacoes: AnimationPlayer
 ## Animação curta que passa na frente das outras, e quanto falta dela.
 var _gesto := ""
@@ -82,6 +93,15 @@ func servico() -> String:
 	return ""
 
 
+func treinando() -> bool:
+	return treino >= 0.0
+
+
+## Aulas já feitas, contando as de hoje.
+func aulas() -> int:
+	return mini(Regras.TRUQUES.size(), hospede.get("aulas", 0) + aulas_hoje)
+
+
 func tudo_feito() -> bool:
 	return hospede.pedidos.all(func(p: Dictionary) -> bool: return p.estado == "feito")
 
@@ -125,11 +145,11 @@ func passar_tempo(dt: float, incomodos: float) -> void:
 
 
 func aceita_carinho() -> bool:
-	return carinhos < Regras.CARINHOS_POR_DIA and pausa_carinho <= 0.0 and rival == null and not tomando_banho and not na_mesa
+	return carinhos < Regras.CARINHOS_POR_DIA and pausa_carinho <= 0.0 and rival == null and not tomando_banho and not na_mesa and not treinando()
 
 
 func vai_sujar() -> bool:
-	if tomando_banho or na_mesa or not afazeres.is_empty() or _sujeiras.is_empty() or tempo < _sujeiras[0]:
+	if tomando_banho or na_mesa or treinando() or not afazeres.is_empty() or _sujeiras.is_empty() or tempo < _sujeiras[0]:
 		return false
 	_sujeiras.pop_front()
 	return true
@@ -191,17 +211,44 @@ func fechar_conta() -> Array[String]:
 	return faltas
 
 
+## Altura do corpo acima do lugar do pet: o pássaro voa ao andar e descansa no poleiro.
+func _altura(andando: bool) -> float:
+	match hospede.especie:
+		"passaro":
+			if tomando_banho or na_mesa:
+				return 0.0
+			if lugar == Lugar.ESPACO and _canto() == "cama" and _chegou():
+				return Mapa.POLEIRO
+			return ALTURA_VOO if andando else 0.0
+		"hamster":
+			return 0.05 if _bola.visible else 0.0
+	return 0.0
+
+
+## Onde fica a barra de satisfação, acima da cabeça.
+func topo() -> float:
+	return 1.25 if _corpo == null or not Regras.ESPECIES_NOVAS.has(hospede.especie) else 0.95 + _corpo.position.y
+
+
+func _rolar_bola(andou: Vector3) -> void:
+	_bola.visible = not na_mesa and not tomando_banho and (lugar != Lugar.ESPACO or position.z > Mapa.GRADE)
+	if andou.length() > 0.0001:
+		_bola.global_rotate(Vector3.UP.cross(andou).normalized(), andou.length() / RAIO_BOLA)
+
+
 func mover(dt: float) -> void:
 	var antes := position
 	if tomando_banho:
 		position = Mapa.BANHEIRA + Vector3(0, 0.45, 0)
 	elif na_mesa:
 		position = Mapa.MESA + Vector3(0, 0.82, 0)
+	elif treinando():
+		position = Mapa.no_percurso(treino)
 	elif guia != null:
 		var d := guia.position - position
 		d.y = 0
 		if d.length() > 1.0:
-			var mira := Mapa.pelo_portao(position, guia.position)
+			var mira := Mapa.pela_passagem(position, Mapa.pelo_portao(position, guia.position))
 			position = position.move_toward(Vector3(mira.x, position.y, mira.z), (d.length() - 1.0) * minf(1.0, dt * 10.0))
 		position.y = 0
 	elif lugar == Lugar.RECEPCAO:
@@ -215,8 +262,8 @@ func mover(dt: float) -> void:
 				position = position.move_toward(rival.position, dt * 2.0)
 			_virar(ate)
 		else:
-			if position.distance_to(_destino) < 0.2 or not Mapa.na_area(_destino):
-				var a := Mapa.AREA.grow(-0.8)
+			if position.distance_to(_destino) < 0.2 or Mapa.area_em(_destino) != area:
+				var a := Mapa.AREAS[area].grow(-0.8)
 				_destino = Vector3(randf_range(a.position.x, a.end.x), 0, randf_range(a.position.y, a.end.y))
 			position = position.move_toward(_destino, dt * (2.4 if brincando > 0.0 else 0.8))
 	var andou := position - antes
@@ -226,6 +273,12 @@ func mover(dt: float) -> void:
 		_virar(andou)
 	elif lugar == Lugar.ESPACO:
 		_virar(Mapa.OLHAR[_canto()])  # Na cama, descansa de frente para a câmera.
+	# Nos saltos e na rampa, o corpo acompanha a subida e a descida.
+	var inclina := -atan2(position.y - antes.y, andou.length()) if treinando() and andando else 0.0
+	rotation.x = lerp_angle(rotation.x, inclina, 0.25)
+	if _bola != null:
+		_rolar_bola(andou)
+	_corpo.position.y = move_toward(_corpo.position.y, _altura(andando), dt * 2.5)
 	_resta_gesto -= dt
 	_escolher_animacao(andando)
 
@@ -237,7 +290,9 @@ func gesto(nome: String, duracao: float) -> void:
 
 func _escolher_animacao(andando: bool) -> void:
 	var antes := _animacoes.current_animation
-	if rival != null:
+	if dormindo:
+		Formas.animar(_animacoes, "sleep")
+	elif rival != null:
 		Formas.animar(_animacoes, "scared")
 	elif tomando_banho:
 		Formas.animar(_animacoes, "shake")
@@ -248,7 +303,7 @@ func _escolher_animacao(andando: bool) -> void:
 	elif na_mesa:
 		Formas.animar(_animacoes, "idle")
 	elif andando:
-		Formas.animar(_animacoes, "run" if guia != null or brincando > 0.0 else "walk")
+		Formas.animar(_animacoes, "run" if treinando() or guia != null or brincando > 0.0 else "walk")
 	elif lugar == Lugar.ESPACO and afazeres.is_empty() and satisfacao >= 80.0 and pendentes().is_empty():
 		Formas.animar(_animacoes, "sleep")
 	else:
@@ -266,3 +321,21 @@ func _ready() -> void:
 	add_child(_corpo)
 	_animacoes = Personagens.pet(_corpo, hospede.especie, hospede.pelo)
 	Personagens.enfeitar(_corpo, hospede.especie, Color(COLEIRAS[hospede.temperamento]), hospede.vip)
+	if hospede.especie == "hamster":
+		_montar_bola()
+
+
+## Transparente, com duas faixas na cor do temperamento, que mostram o giro.
+func _montar_bola() -> void:
+	_bola = Node3D.new()
+	_bola.position.y = RAIO_BOLA
+	add_child(_bola)
+	var vidro := Formas.esfera(_bola, RAIO_BOLA, Vector3.ZERO, Color(0.8, 0.93, 1.0, 0.28))
+	vidro.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for giro in [0, 90]:
+		var aro := TorusMesh.new()
+		aro.inner_radius = RAIO_BOLA - 0.02
+		aro.outer_radius = RAIO_BOLA + 0.015
+		aro.rings = 14
+		aro.ring_segments = 4
+		Formas.peca(_bola, aro, Vector3.ZERO, Color(COLEIRAS[hospede.temperamento])).rotation_degrees.x = giro

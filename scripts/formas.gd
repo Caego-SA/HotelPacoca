@@ -164,7 +164,7 @@ static func fundir(raiz: Node3D, fora: Array[Node3D] = []) -> void:
 		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		var junto := MeshInstance3D.new()
 		junto.mesh = malha
-		junto.material_override = chave if chave != null else _material_por_vertice()
+		junto.material_override = chave if chave != null else material_por_vertice()
 		raiz.add_child(junto)
 
 
@@ -192,7 +192,7 @@ static func _somar(g: Dictionary, a: Array, t: Transform3D, cor: Color) -> void:
 	g.i.append_array(indices)
 
 
-static func _material_por_vertice() -> ShaderMaterial:
+static func material_por_vertice() -> ShaderMaterial:
 	if not _materiais.has("vertice"):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://arte/facetas.gdshader")
