@@ -31,8 +31,14 @@ var hora_da_noite := 0.0
 var _chegadas: Array[Dictionary] = []
 ## Quantos chegam hoje, sem contar quem dormiu no hotel.
 var _total_chegadas := 0
-## Até onde o jogador anda na ronda da noite.
-var _ronda := 0.0
+## Diante de quem a ronda da noite ainda passa, em x, e há quanto tempo ela está parada.
+## Vazia, é o jogador que anda.
+var _ronda: Array[float] = []
+var _pausa_ronda := 0.0
+## Os chamados que ainda virão nesta noite, os que esperam o jogador e quantos ele já atendeu.
+var _chamados: Array[Dictionary] = []
+var abertos: Array[Dictionary] = []
+var atendidos := 0
 ## Objetivos cumpridos e níveis alcançados hoje, para o resumo.
 var _cumpridos: Array[Dictionary] = []
 var _niveis: Array[int] = []
@@ -87,10 +93,7 @@ func _registrar_teclas() -> void:
 func _unhandled_input(evento: InputEvent) -> void:
 	if evento.is_action_pressed("som"):
 		som.alternar_tudo()
-	elif fase == Fase.NOITE and (evento is InputEventKey or evento is InputEventMouseButton) and evento.is_pressed() and not evento.is_echo():
-		preparar()
-		return
-	if fase != Fase.DIA:
+	if not fase in [Fase.DIA, Fase.NOITE]:
 		return
 	if evento.is_action_pressed("pausar"):
 		pausado = not pausado
@@ -99,6 +102,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 		return
 	elif evento.is_action_pressed("cuidar"):
 		jogador.apertar_cuidar()
+	elif fase == Fase.NOITE:
+		return
 	elif evento.is_action_pressed("guiar"):
 		jogador.apertar_guia()
 	elif evento.is_action_pressed("petisco"):
@@ -111,7 +116,9 @@ func _process(delta: float) -> void:
 	if fase == Fase.DIA and not pausado and not OS.has_feature("teste"):
 		jogador.comando = Input.get_vector("esquerda", "direita", "cima", "baixo")
 		avancar(delta)
-	elif fase == Fase.NOITE:
+	elif fase == Fase.NOITE and not pausado:
+		if not OS.has_feature("teste"):
+			jogador.comando = Input.get_vector("esquerda", "direita", "cima", "baixo")
 		passar_noite(delta)
 	elif fase == Fase.PREPARAR:
 		_mover_hospedados(delta)
@@ -132,8 +139,9 @@ func _iluminar() -> void:
 		Fase.NOITE:
 			var hora := hora_da_noite / Regras.DURACAO_NOITE
 			amanha = hora > 0.5
-			parte = 0.0 if amanha else 1.0
-			noite = smoothstep(0.0, 0.2, hora) * (1.0 - smoothstep(0.82, 1.0, hora))
+			# As sombras atravessam o hotel devagar, enquanto só há luar.
+			parte = 1.0 - smoothstep(0.2, 0.8, hora)
+			noite = smoothstep(0.0, 0.15, hora) * (1.0 - smoothstep(0.85, 1.0, hora))
 	mapa.iluminar(parte, partida.evento() if amanha or fase == Fase.DIA else "calmo")
 	mapa.escurecer(noite, jogador.position)
 
@@ -172,33 +180,122 @@ func preparar() -> void:
 	_mudar_fase(Fase.PREPARAR)
 
 
-## Depois do resumo: quem fica dorme no seu espaço, e o jogador faz a ronda com a lanterna.
+## Depois do resumo: quem fica dorme no seu espaço, e a ronda com a lanterna passa por eles.
 func anoitecer() -> void:
 	_limpar_dia()
 	_acomodar(partida.hospedes())
-	var ultimo := -1
-	var primeiro := partida.espacos
+	_ronda.clear()
 	for p in pets:
 		p.dormindo = true
-		primeiro = mini(primeiro, p.espaco)
-		ultimo = maxi(ultimo, p.espaco)
-	_ronda = Mapa.centro_espaco(ultimo if ultimo >= 0 else 1).x
-	jogador.position = Vector3(Mapa.centro_espaco(maxi(0, primeiro - 1) if ultimo >= 0 else 0).x, 0, Mapa.CORREDOR + 0.4)
+		_ronda.append(Mapa.centro_espaco(p.espaco).x)
+	_ronda.sort()
+	_pausa_ronda = 0.0
+	var primeiro := Mapa.espaco_em(Vector3(_ronda[0], 0, -5)) if not _ronda.is_empty() else 0
+	jogador.position = Vector3(Mapa.centro_espaco(maxi(0, primeiro - 1)).x, 0, Mapa.CORREDOR + 0.4)
 	hora_da_noite = 0.0
+	atendidos = 0
+	_chamados = Regras.chamados_da_noite(pets.map(func(p: Pet) -> String: return p.hospede.nome), partida.semente, partida.dia)
 	_mudar_fase(Fase.NOITE)
 
 
-## Só enfeita: o jogo já foi salvo no fim do dia, e pular a noite não muda nada.
 func passar_noite(delta: float) -> void:
-	hora_da_noite += delta
-	var falta := _ronda - jogador.position.x
+	while delta > 0.0 and fase == Fase.NOITE:
+		_passo_da_noite(minf(delta, PASSO_MAXIMO))
+		delta -= PASSO_MAXIMO
+
+
+func _passo_da_noite(dt: float) -> void:
+	hora_da_noite += dt
+	if jogador.comando != Vector2.ZERO or jogador.ocupada():
+		_ronda.clear()  # Quem anda ou cuida por conta própria assume a ronda.
+	if _ronda.is_empty():
+		jogador.passo(dt)
+	else:
+		_rondar(dt)
+	_avancar_chamados(dt)
+	_mover_hospedados(dt)
+	if hora_da_noite >= Regras.DURACAO_NOITE:
+		amanhecer()
+
+
+## Guarda o que a noite rendeu. Vale também para quem pula o resto dela.
+func amanhecer() -> void:
+	partida.salvar()
+	preparar()
+
+
+func _avancar_chamados(dt: float) -> void:
+	for c: Dictionary in _chamados.duplicate():
+		if hora_da_noite < c.hora:
+			break
+		if Regras.CHAMADOS[c.tipo].pet:
+			var p: Pet = pets.filter(func(q: Pet) -> bool: return q.hospede.nome == c.nome)[0]
+			if p.chamado != "":
+				continue  # Ainda não voltou a dormir do anterior.
+			p.chamado = c.tipo
+			c.alvo = p
+			som.voz_do_pet(p)
+		else:
+			c.alvo = Node3D.new()
+			c.alvo.position = Mapa.ONDE_CHAMA[c.tipo]
+			add_child(c.alvo)
+			som.tocar("sino")
+		c.resta = Regras.TEMPO_CHAMADO
+		abertos.append(c)
+		_chamados.erase(c)
+	for c: Dictionary in abertos.duplicate():
+		# Quem já está sendo atendido espera o cuidado terminar.
+		if jogador.cuidado.get("alvo") == c.alvo:
+			continue
+		c.resta -= dt
+		if c.resta <= 0.0:
+			_fechar_chamado(c)
+
+
+func _fechar_chamado(c: Dictionary) -> void:
+	abertos.erase(c)
+	if c.alvo is Pet:
+		c.alvo.chamado = ""
+	else:
+		c.alvo.queue_free()
+
+
+func chamado_de(alvo: Node3D) -> Dictionary:
+	for c in abertos:
+		if c.alvo == alvo:
+			return c
+	return {}
+
+
+func _atender_chamado(c: Dictionary) -> void:
+	atendidos += 1
+	_fechar_chamado(c)
+	if c.alvo is Pet:
+		for h in partida.hospedados:
+			if h.nome == c.nome:
+				h.satisfacao = mini(100, h.satisfacao + roundi(Regras.GANHO_CHAMADO))
+		som.tocar("feliz")
+		brilhou.emit("coracao", c.alvo.position)
+		flutuou.emit(c.alvo.position, "+%d" % roundi(Regras.GANHO_CHAMADO), true)
+	else:
+		partida.moedas += Regras.MOEDAS_CHAMADO
+		som.tocar("moeda")
+		brilhou.emit("estrela", c.alvo.position)
+		flutuou.emit(c.alvo.position, "+%d" % Regras.MOEDAS_CHAMADO, true)
+
+
+## Vai até cada hóspede, espera um pouco e segue para o próximo, sem parar de dar a volta.
+func _rondar(delta: float) -> void:
+	var falta := _ronda[0] - jogador.position.x
 	if absf(falta) > 0.1:
 		jogador.andar(Vector3(signf(falta), 0, 0), minf(VELOCIDADE_RONDA, absf(falta) / maxf(delta, 0.001)), delta)
-	else:
-		jogador.andar(Vector3.ZERO, 0.0, delta)
-	_mover_hospedados(delta)
-	if hora_da_noite >= Regras.DURACAO_NOITE:
-		preparar()
+		return
+	jogador.andar(Vector3.ZERO, 0.0, delta)
+	jogador.rotation.y = lerp_angle(jogador.rotation.y, PI, minf(1.0, delta * 6.0))
+	_pausa_ronda += delta
+	if _pausa_ronda >= Regras.PAUSA_RONDA:
+		_pausa_ronda = 0.0
+		_ronda.append(_ronda.pop_front())
 
 
 ## Põe nos seus espaços os hóspedes que dormiram no hotel. Devolve os que ainda vão chegar.
@@ -392,6 +489,9 @@ func _mudar_fase(nova: Fase) -> void:
 
 func _limpar_dia() -> void:
 	jogador.cancelar()
+	for c in abertos.duplicate():
+		_fechar_chamado(c)
+	_chamados.clear()
 	jogador.guiando = null
 	jogador.position = Vector3(-4, 0, 0)
 	for p in pets:
@@ -707,6 +807,8 @@ func duracao(tipo: String) -> float:
 
 ## Por que o cuidado não pode acontecer agora, ou "" se pode.
 func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
+	if Regras.CHAMADOS.has(tipo):
+		return "" if chamado_de(alvo).get("tipo") == tipo else "Já está tudo bem"
 	match tipo:
 		"limpar":
 			return "" if alvo in sujeiras else "Já está limpo"
@@ -758,6 +860,9 @@ func pode_cuidar(tipo: String, alvo: Node3D, quem: Pessoa) -> bool:
 
 
 func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
+	if Regras.CHAMADOS.has(tipo):
+		_atender_chamado(chamado_de(alvo))
+		return
 	match tipo:
 		"limpar":
 			brilhou.emit("limpo", alvo.position)

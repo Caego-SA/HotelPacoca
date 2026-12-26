@@ -20,7 +20,7 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 
 ## Noites e estadias longas
 
-Do dia 2 em diante, alguns cães ficam de 2 a 4 dias. Eles pagam uma diária por dia, dormem no próprio espaço e acordam com novos pedidos, sem passar pela recepção. Entre um dia e o seguinte, o hotel escurece e o jogador faz a ronda com uma lanterna; qualquer tecla ou clique adianta o amanhecer. O jogo é salvo no fim do dia, antes da noite.
+Do dia 2 em diante, alguns pets, de qualquer espécie, ficam de 2 a 4 dias. Eles pagam uma diária por dia, dormem no próprio espaço e acordam com novos pedidos, sem passar pela recepção. Entre um dia e o seguinte, o hotel escurece por 1 minuto. A ronda com a lanterna anda sozinha até o jogador assumir os passos. Alguns pets acordam com pesadelo, sede ou frio, e a casa também chama, pelo telefone ou pela torneira: atender com E deixa o pet mais satisfeito ao amanhecer ou rende moedas, e deixar passar não custa nada. O botão "Pular para a manhã" adianta o amanhecer. O jogo é salvo no fim do dia e de novo ao amanhecer.
 
 ## Expansão
 

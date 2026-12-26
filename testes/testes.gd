@@ -27,6 +27,7 @@ func _rodar() -> void:
 	_testar_desafios()
 	await _testar_especies_novas()
 	await _testar_partes_juntas()
+	await _testar_chamados()
 	await _testar_tres_dias()
 	await _testar_progressao_longa()
 	await _testar_depois_do_nivel_10()
@@ -331,6 +332,46 @@ func _testar_espacos() -> void:
 	await process_frame
 
 
+## Durante a noite, pets acordam e a casa chama; atender rende algo, e ignorar não custa nada.
+func _testar_chamados() -> void:
+	for nomes in [[], ["Thor"], ["Thor", "Mel", "Piu", "Bolota"]]:
+		for semente in 20:
+			var lista := Regras.chamados_da_noite(nomes, semente, 5)
+			_confere(str(lista) == str(Regras.chamados_da_noite(nomes, semente, 5)), "os chamados não mudam ao recarregar")
+			_confere(lista.size() == Regras.CHAMADOS_DA_CASA + (0 if nomes.is_empty() else Regras.CHAMADOS_DE_PETS), "a noite tem chamados, com ou sem hóspedes")
+			_confere(lista.all(func(c: Dictionary) -> bool: return c.hora > 0.0 and c.hora + Regras.TEMPO_CHAMADO <= Regras.DURACAO_NOITE), "dá tempo de atender todos")
+	for atender in [true, false]:
+		var h := _hotel()
+		h.partida.dia = 5
+		var fica := _paciente("")
+		fica.merge({"nome": "Thor", "dias": 3}, true)
+		_abrir(h, [fica])
+		h.pets[0].satisfacao = 60.0
+		h.encerrar_dia()
+		var moedas := h.partida.moedas
+		h.anoitecer()
+		var vistos := {}
+		var guarda := 0
+		while h.fase == Hotel.Fase.NOITE and guarda < 3000:
+			guarda += 1
+			for c in h.abertos:
+				vistos[c.tipo] = true
+			if atender and not h.abertos.is_empty() and not h.jogador.ocupada():
+				var alvo: Node3D = h.abertos[0].alvo
+				h.jogador.position = Vector3(alvo.position.x, 0, Mapa.CORREDOR if alvo is Pet else alvo.position.z - 1.2)
+				_confere(h.jogador.opcao_cuidar().get("tipo") == h.abertos[0].tipo, "E atende o chamado " + h.abertos[0].tipo)
+				h.jogador.apertar_cuidar()
+			h.passar_noite(1.0 / 30.0)
+		_confere(h.fase == Hotel.Fase.PREPARAR and h.abertos.is_empty() and vistos.size() == Regras.CHAMADOS.size(), "todos os chamados aparecem, e a noite acaba (%s)" % [vistos.keys()])
+		if atender:
+			_confere(h.atendidos == 7 and h.partida.moedas == moedas + 2 * Regras.MOEDAS_CHAMADO and h.partida.hospedados[0].satisfacao == 100, "atender rende moedas e satisfação")
+			_confere(Partida.carregar().moedas == h.partida.moedas and h.pets[0].satisfacao == 100.0, "o que a noite rendeu é salvo")
+		else:
+			_confere(h.partida.moedas == moedas and h.partida.hospedados[0].satisfacao == 65, "ignorar os chamados não custa nada")
+		h.free()
+	await process_frame
+
+
 ## Estadias, aulas, espécies novas e noite no mesmo hotel.
 func _testar_partes_juntas() -> void:
 	var h := _hotel()
@@ -362,6 +403,7 @@ func _testar_partes_juntas() -> void:
 	p.nivel = 20
 	p.itens.assign(["terreno", "adestramento", "viveiro", "toca"])
 	var alunos := 0
+	var dormem := {}
 	for dia in range(20, 60):
 		p.dia = dia
 		var hoje := p.hospedes()
@@ -370,12 +412,15 @@ func _testar_partes_juntas() -> void:
 		for i in hoje.size():
 			var x := hoje[i]
 			nomes[x.nome] = true
-			_confere(x.dias == 1 or x.especie == "cao", "pássaros e hamsters ficam um dia")
+			if Regras.dorme_no_hotel(x):
+				dormem[x.especie] = true
+			_confere(Regras.pede(x, "banho") == (x.especie != "hamster"), "só o hamster dispensa o banho, todos os dias")
 			alunos += int(x.dia_da_estadia > 1 and Regras.pede(x, "aula"))
 			p.anotar_visita(x, 0)
 			if Regras.dorme_no_hotel(x):
 				p.hospedar(x, i, 80.0)
 		_confere(nomes.size() == hoje.size() and hoje.size() == p.quantos_hospedes(), "a lotação continua certa com todas as espécies")
+	_confere(dormem.size() == 4, "todas as espécies dormem no hotel (%s)" % [dormem.keys()])
 	_confere(alunos > 5, "quem dorme no hotel também pede aulas (%d)" % alunos)
 	await process_frame
 
@@ -605,7 +650,7 @@ func _testar_clinica() -> void:
 	await process_frame
 
 
-## Alguns cães ficam por mais dias: dormem no hotel e continuam no mesmo espaço no dia seguinte.
+## Alguns pets ficam por mais dias: dormem no hotel e continuam no mesmo espaço no dia seguinte.
 func _testar_estadias() -> void:
 	var p := Partida.new()
 	p.semente = 5
@@ -622,7 +667,6 @@ func _testar_estadias() -> void:
 			var h := hoje[i]
 			nomes[h.nome] = true
 			duracoes[h.dias] = true
-			_confere(h.dias == 1 or h.especie == "cao", "só os cães ficam por mais dias")
 			_confere((h.dia_da_estadia > 1) == (i < dormiram.size()) and h.dia_da_estadia <= h.dias, "quem dormiu vem primeiro na lista")
 			_confere(Regras.pede(h, "comida") and Regras.pede(h, "remedio") == (h.especial == "remedio"), "todo dia tem uma rotina nova")
 			p.anotar_visita(h, 0)
@@ -665,8 +709,16 @@ func _testar_estadias() -> void:
 	_confere(h.pets[0].espaco == 1 and h.pets[1].espaco == 0, "cada um dorme em um espaço, mesmo quem não tinha")
 	for i in 40:
 		h.passar_noite(0.1)
-	_confere(h.fase == Hotel.Fase.NOITE and h.pets.all(func(x: Pet) -> bool: return x._animacoes.current_animation == "sleep" and x._chegou()), "os hóspedes dormem na cama")
-	for i in 60:
+	_confere(h.fase == Hotel.Fase.NOITE and h.pets.all(func(q: Pet) -> bool: return q._chegou() and q._animacoes.current_animation == ("sleep" if q.chamado == "" else ("scared" if q.chamado == "pesadelo" else "idle"))), "os hóspedes dormem na cama")
+	h.jogador.comando = Vector2(1, 0)
+	var x := h.jogador.position.x
+	h.passar_noite(0.5)
+	_confere(h.jogador.position.x > x + 1.0 and h.fase == Hotel.Fase.NOITE, "de noite o jogador pode andar")
+	h.jogador.comando = Vector2.ZERO
+	for i in 540:
+		h.passar_noite(0.1)
+	_confere(h.fase == Hotel.Fase.NOITE, "a noite dura um minuto")
+	for i in 20:
 		h.passar_noite(0.1)
 	_confere(h.fase == Hotel.Fase.PREPARAR and h.partida.dia == 6, "depois da noite vem o dia seguinte")
 	h.abrir_hotel()
@@ -990,7 +1042,7 @@ func _jogar(semente: int, descuidado: bool, dias := 3, hesitacao := 0.0, de: Par
 			robo.decidir(1.0 / 30.0)
 			h.avancar(1.0 / 30.0)
 		h.anoitecer()
-		h.passar_noite(1.0)
+		h.passar_noite(Regras.DURACAO_NOITE)
 		total.dias += 1
 		total.recebido += h.resumo.recebido
 		var soma := 0.0

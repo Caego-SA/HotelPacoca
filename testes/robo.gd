@@ -43,7 +43,7 @@ func _process(_delta: float) -> void:
 			else:
 				hotel.anoitecer()
 		Hotel.Fase.NOITE:
-			hotel.passar_noite(1.0)
+			hotel.passar_noite(5.0)
 
 
 func comprar() -> void:

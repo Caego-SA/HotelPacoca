@@ -3,7 +3,8 @@ extends Control
 ## Desenha, sobre o mundo, os pedidos e a satisfação de cada pet e o progresso dos cuidados.
 
 const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brincar": Color("4f9d69"), "remedio": Color("d6392f"),
-	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "emergencia": Color("d6392f"), "aula": Color("5c62c4")}
+	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "emergencia": Color("d6392f"), "aula": Color("5c62c4"),
+	"pesadelo": Color("7a4fa8"), "sede": Color("3f8fd2"), "frio": Color("4a9fb5"), "telefone": Color("e58a2b"), "torneira": Color("3f8fd2")}
 const TINTA := Color("5b3a21")
 
 var hotel: Hotel
@@ -26,7 +27,12 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if hotel.fase == Hotel.Fase.NOITE:
 		for p in hotel.pets:
-			_desenhar_sono(p)
+			if p.chamado == "":
+				_desenhar_sono(p)
+		for c in hotel.abertos:
+			_desenhar_chamado(c)
+		_desenhar_cuidado(hotel.jogador)
+		_desenhar_flutuantes()
 		return
 	if hotel.fase != Hotel.Fase.DIA:
 		return
@@ -35,6 +41,10 @@ func _draw() -> void:
 	_desenhar_cuidado(hotel.jogador)
 	for f in hotel.equipe:
 		_desenhar_cuidado(f)
+	_desenhar_flutuantes()
+
+
+func _desenhar_flutuantes() -> void:
 	for f in _flutuantes:
 		var c := hotel.camera.unproject_position(f.onde + Vector3(0, 1.4 + f.idade, 0)) + Vector2(38, 0)
 		draw_circle(c, 20, Color(1, 1, 1, minf(1.0, 2.4 - f.idade * 2.0)), true, -1, true)
@@ -49,8 +59,19 @@ func _na_tela(n: Node3D, altura: float) -> Vector2:
 func _desenhar_sono(p: Pet) -> void:
 	for i in 3:
 		var t := fposmod(hotel.hora_da_noite / 2.4 + i / 3.0 + p.espaco * 0.17, 1.0)
-		var c := _na_tela(p, 0.9) + Vector2(12 + 22 * t, -58 * t)
+		var c := _na_tela(p, p.topo() - 0.35) + Vector2(12 + 22 * t, -58 * t)
 		_escrever(c, "z", 18 + int(14 * t), Color(1, 0.96, 0.85, sin(t * PI)))
+
+
+## Um balão com o tempo que resta em volta. Fora da tela, ele fica na borda, acima da ajuda, e mostra o lado.
+func _desenhar_chamado(c: Dictionary) -> void:
+	var onde := _na_tela(c.alvo, c.alvo.topo() + 0.3 if c.alvo is Pet else 1.7)
+	onde = onde.clamp(Vector2(34, 34), size - Vector2(34, 150))
+	var raio := 21.0 + 1.5 * sin(hotel.hora_da_noite * 6.0)
+	draw_circle(onde, raio, Color.WHITE, true, -1, true)
+	draw_arc(onde, raio - 2.0, -PI / 2, -PI / 2 + TAU * c.resta / Regras.TEMPO_CHAMADO, 32, Color("e0a526"), 4, true)
+	draw_circle(onde, 15, COR_PEDIDO[c.tipo], true, -1, true)
+	icone(self, c.tipo, onde)
 
 
 func _desenhar_pet(p: Pet) -> void:
@@ -93,7 +114,7 @@ static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 0), c + Vector2(8, 0), c + Vector2(5, 7), c + Vector2(-5, 7)]), b)
 			for x in [-4, 0, 4]:
 				em.draw_circle(c + Vector2(x, -3), 2.4, b)
-		"banho":
+		"banho", "sede", "torneira":
 			em.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(5, 0), c + Vector2(-5, 0)]), b)
 			em.draw_circle(c + Vector2(0, 2), 5.6, b)
 		"brincar":
@@ -113,6 +134,23 @@ static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 			em.draw_line(c - d * 9.0 - lado * 3.5, c - d * 9.0 + lado * 3.5, b, 2.0, true)
 			em.draw_line(c - d * 4.5, c + d * 4.0, b, 6.0, true)
 			em.draw_line(c + d * 4.0, c + d * 10.0, b, 1.6, true)
+		"pesadelo":
+			# Nuvem escura com um raio.
+			for p in [Vector3(-5, -2, 4), Vector3(0, -4, 5), Vector3(5, -2, 4)]:
+				em.draw_circle(c + Vector2(p.x, p.y), p.z, b, true, -1, true)
+			em.draw_polyline(PackedVector2Array([c + Vector2(1, 2), c + Vector2(-2, 6), c + Vector2(2, 6), c + Vector2(-1, 11)]), b, 1.8, true)
+		"frio":
+			# Floco de neve.
+			for i in 3:
+				var d := Vector2.UP.rotated(PI * i / 3.0) * 9.0
+				em.draw_line(c - d, c + d, b, 2.0, true)
+				for s: float in [-1.0, 1.0]:
+					for lado: float in [-0.7, 0.7]:
+						em.draw_line(c + d * s * 0.55, c + d * s * 0.55 + (d * s * 0.4).rotated(lado), b, 1.6, true)
+		"telefone":
+			em.draw_arc(c + Vector2(0, 4), 8.0, PI + 0.3, TAU - 0.3, 16, b, 4.0, true)
+			for x in [-7, 7]:
+				em.draw_circle(c + Vector2(x, 3), 3.4, b, true, -1, true)
 		"aula":
 			# Chapéu de formatura: a aba, a copa e o pingente.
 			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-5, -1), c + Vector2(5, -1), c + Vector2(5, 5), c + Vector2(0, 7), c + Vector2(-5, 5)]), b)
