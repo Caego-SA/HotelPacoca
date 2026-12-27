@@ -31,6 +31,7 @@ var hora_da_noite := 0.0
 var _chegadas: Array[Dictionary] = []
 ## Quantos chegam hoje, sem contar quem dormiu no hotel.
 var _total_chegadas := 0
+var _intervalo := Regras.INTERVALO_CHEGADA
 ## Diante de quem a ronda da noite ainda passa, em x, e há quanto tempo ela está parada.
 ## Vazia, é o jogador que anda.
 var _ronda: Array[float] = []
@@ -147,7 +148,7 @@ func _iluminar() -> void:
 
 
 func _seguir_jogador(peso: float) -> void:
-	var alvo := Vector3(clampf(jogador.position.x, -7, mapa.camera_ate()), 0, clampf(jogador.position.z, -4.5, 3.5))
+	var alvo := Vector3(clampf(jogador.position.x, mapa.camera_de(), mapa.camera_ate()), 0, clampf(jogador.position.z, -4.5, 3.5))
 	camera.position = camera.position.lerp(alvo + Vector3(0, 12.5, 9.5), peso)
 	camera.rotation_degrees = Vector3(-53, 0, 0)
 
@@ -190,8 +191,11 @@ func anoitecer() -> void:
 		_ronda.append(Mapa.centro_espaco(p.espaco).x)
 	_ronda.sort()
 	_pausa_ronda = 0.0
-	var primeiro := Mapa.espaco_em(Vector3(_ronda[0], 0, -5)) if not _ronda.is_empty() else 0
-	jogador.position = Vector3(Mapa.centro_espaco(maxi(0, primeiro - 1)).x, 0, Mapa.CORREDOR + 0.4)
+	# Começa um espaço antes do primeiro hóspede, sem sair da ala em que ele está.
+	var comeco := Mapa.LIMITE.position.x
+	if not _ronda.is_empty():
+		comeco = maxf(_ronda[0] - Mapa.LARGURA_ESPACO * 1.5, Mapa.LIMITE_OESTE if _ronda[0] < comeco else comeco)
+	jogador.position = Vector3(comeco + Mapa.LARGURA_ESPACO / 2.0, 0, Mapa.CORREDOR + 0.4)
 	hora_da_noite = 0.0
 	atendidos = 0
 	_chamados = Regras.chamados_da_noite(pets.map(func(p: Pet) -> String: return p.hospede.nome), partida.semente, partida.dia)
@@ -314,7 +318,7 @@ func _acomodar(hospedes: Array[Dictionary]) -> Array[Dictionary]:
 		p.lugar = Pet.Lugar.ESPACO
 		p.position = Mapa.ponto_do_espaco(h.espaco, Mapa.PARADA.cama)
 		# Acordam um de cada vez, no mesmo ritmo das chegadas.
-		p.tempo = -Regras.INTERVALO_CHEGADA * pets.size()
+		p.tempo = -Regras.intervalo_chegada(hospedes.size()) * pets.size()
 		pets.append(p)
 		add_child(p)
 	return chegam
@@ -340,6 +344,7 @@ func abrir_hotel() -> void:
 		for p in pets:
 			p._sujeiras.append(Regras.SUJEIRA_CHUVA)
 	_total_chegadas = _chegadas.size()
+	_intervalo = Regras.intervalo_chegada(_total_chegadas)
 	for funcao in partida.funcionarios:
 		var f := Funcionario.new()
 		f.funcao = funcao
@@ -510,7 +515,7 @@ func _limpar_dia() -> void:
 
 func _passo(dt: float) -> void:
 	relogio += dt
-	while not _chegadas.is_empty() and relogio >= 1.0 + Regras.INTERVALO_CHEGADA * (_total_chegadas - _chegadas.size()):
+	while not _chegadas.is_empty() and relogio >= 1.0 + _intervalo * (_total_chegadas - _chegadas.size()):
 		_receber(_chegadas.pop_front())
 	jogador.passo(dt)
 	efeitos.passo(dt)
@@ -580,7 +585,7 @@ func vizinho_incomoda(p: Pet) -> bool:
 	if p.lugar != Pet.Lugar.ESPACO or p.hospede.get("formado", false):
 		return false
 	for q in pets:
-		if q.lugar == Pet.Lugar.ESPACO and absi(q.espaco - p.espaco) == 1 \
+		if q.lugar == Pet.Lugar.ESPACO and Regras.sao_vizinhos(q.espaco, p.espaco) \
 				and Regras.especies_se_estranham(p.hospede.especie, q.hospede.especie) \
 				and not mini(p.espaco, q.espaco) in partida.divisorias:
 			return true

@@ -24,6 +24,8 @@ Do dia 2 em diante, alguns pets, de qualquer espécie, ficam de 2 a 4 dias. Eles
 
 ## Expansão
 
+O prédio tem lugar para 8 espaços. Com todos abertos, a partir do nível 7, a **ala das caminhas** abre uma passagem na parede oeste e dá lugar a mais 4 espaços, comprados um a um. Com a casa cheia, 12 pets passam o dia e até 6 dormem no hotel.
+
 A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem na parede leste, dá mais uma vaga de funcionário e recebe dois anexos:
 
 - **Escola de adestramento (nível 9):** os pets pedem aulas, dadas por você ou pelo adestrador (nível 10). Cada aula ensina um truque, e a terceira forma o pet, que não se estranha com mais ninguém.

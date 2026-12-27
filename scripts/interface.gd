@@ -546,11 +546,11 @@ func _tela_preparar() -> void:
 	_esticar(direita)
 	var loja := _rolo(direita, "melhorias", ALTURA_LISTAS - 70, 8)
 	# Quem está começando vê primeiro o que já pode comprar.
-	if j.liberado("terreno"):
+	if j.liberado("ala"):
 		_expansao(loja)
 	_rotulo(loja, "Melhorias", 20, DESTAQUE)
 	_melhorias(loja)
-	if not j.liberado("terreno"):
+	if not j.liberado("ala"):
 		_expansao(loja)
 	var abrir := _botao(direita, "Abrir o hotel", hotel.abrir_hotel)
 	abrir.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -671,9 +671,14 @@ func _melhorias(pai: Control) -> void:
 	var d := HFlowContainer.new()
 	pai.add_child(d)
 	for i in j.espacos - 1:
+		if not Regras.sao_vizinhos(i, i + 1):
+			continue
 		_botao(d, "%d e %d" % [i + 1, i + 2], _comprar.bind(j.comprar_divisoria.bind(i)), j.moedas >= Regras.PRECO_DIVISORIA and not i in j.divisorias)
 	if j.liberado("espaco"):
-		_melhoria(pai, "Novo espaço", "%d de %d" % [j.espacos, Regras.ESPACOS_MAXIMO], Regras.PRECO_ESPACO, j.comprar_espaco, j.espacos < Regras.ESPACOS_MAXIMO)
+		var quantos := "%d de %d" % [j.espacos, j.limite_espacos()]
+		if j.espacos == Regras.ESPACOS_PREDIO and not "ala" in j.itens:
+			quantos += ". A ala das caminhas abre lugar para mais %d" % (Regras.ESPACOS_MAXIMO - Regras.ESPACOS_PREDIO)
+		_melhoria(pai, "Novo espaço", quantos, Regras.PRECO_ESPACO, j.comprar_espaco, j.espacos < j.limite_espacos())
 	if j.liberado("comedouro"):
 		_rotulo(pai, "Comedouro automático, %d moedas" % Regras.PRECO_COMEDOURO)
 		var c := HFlowContainer.new()
@@ -704,7 +709,7 @@ func _item_a_venda(pai: Control, id: String) -> void:
 	_melhoria(pai, item.nome, item.faz if antes == "" else "precisa de: " + antes, item.preco, hotel.partida.comprar_item.bind(id), true, antes == "")
 
 
-## O que falta comprar do terreno ao lado e do que se constrói nele.
+## O que falta comprar da ala oeste, do terreno ao lado e do que se constrói nele.
 func _expansao(pai: Control) -> void:
 	var j := hotel.partida
 	var faltam := Regras.ITENS.keys().filter(func(id: String) -> bool:
@@ -772,7 +777,12 @@ func _tela_resumo() -> void:
 	var g := GridContainer.new()
 	g.columns = 5
 	g.add_theme_constant_override("h_separation", 24)
-	v.add_child(g)
+	# Com a ala cheia, as contas rolam para o botão do fim caber na tela.
+	if r.contas.size() > Regras.ESPACOS_PREDIO:
+		_rolo(v, "contas", 290, 0).add_child(g)
+		_esticar(g)
+	else:
+		v.add_child(g)
 	for titulo in ["Pet", "Satisfação", "Pagou", "Amizade", "O que faltou"]:
 		_rotulo(g, titulo, 15, SUAVE)
 	for conta in r.contas:

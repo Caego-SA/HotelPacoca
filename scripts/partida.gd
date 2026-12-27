@@ -9,7 +9,7 @@ var dia := 1
 var moedas := Regras.MOEDAS_INICIAIS
 var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0, "sementes": 0, "vacina": 0, "kit": 0}
 var espacos := Regras.ESPACOS_INICIAIS
-## Índice do espaço à esquerda de cada divisória.
+## Cada divisória fica entre o espaço deste índice e o seguinte.
 var divisorias: Array[int] = []
 var comedouros: Array[int] = []
 var itens: Array[String] = []
@@ -184,10 +184,10 @@ func comprar_suprimento(tipo: String, quantidade: int) -> bool:
 	return true
 
 
-func comprar_divisoria(esquerda: int) -> bool:
-	if esquerda < 0 or esquerda + 1 >= espacos or esquerda in divisorias or not _pagar(Regras.PRECO_DIVISORIA):
+func comprar_divisoria(entre: int) -> bool:
+	if entre < 0 or entre + 1 >= espacos or not Regras.sao_vizinhos(entre, entre + 1) or entre in divisorias or not _pagar(Regras.PRECO_DIVISORIA):
 		return false
-	divisorias.append(esquerda)
+	divisorias.append(entre)
 	return true
 
 
@@ -200,6 +200,8 @@ func comprar_comedouro(espaco: int) -> bool:
 
 ## O nome do que falta comprar antes deste item ou funcionário, ou "".
 func falta_antes(dados: Dictionary) -> String:
+	if espacos < dados.get("espacos", 0):
+		return "%d espaços abertos" % dados.espacos
 	var antes: String = dados.get("exige", "")
 	return "" if antes == "" or antes in itens else Regras.ITENS[antes].nome
 
@@ -211,8 +213,13 @@ func comprar_item(id: String) -> bool:
 	return true
 
 
+## Quantos espaços cabem hoje: os do prédio e, depois de comprada, os da ala oeste.
+func limite_espacos() -> int:
+	return Regras.ESPACOS_MAXIMO if "ala" in itens else Regras.ESPACOS_PREDIO
+
+
 func comprar_espaco() -> bool:
-	if not liberado("espaco") or espacos >= Regras.ESPACOS_MAXIMO or not _pagar(Regras.PRECO_ESPACO):
+	if not liberado("espaco") or espacos >= limite_espacos() or not _pagar(Regras.PRECO_ESPACO):
 		return false
 	espacos += 1
 	return true

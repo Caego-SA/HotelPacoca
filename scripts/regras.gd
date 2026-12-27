@@ -3,6 +3,8 @@ class_name Regras
 
 const DURACAO_DIA := 360.0
 const INTERVALO_CHEGADA := 16.0
+## Até quando o último hóspede chega. Com a casa cheia, eles vêm mais juntos para o dia não estourar.
+const ULTIMA_CHEGADA := 112.0
 ## O primeiro dia recebe 2 pets, e cada dia seguinte mais um, até encher os espaços.
 const HOSPEDES_NO_PRIMEIRO_DIA := 2
 const DIA_ESPECIAIS := 3
@@ -37,7 +39,9 @@ const MOEDAS_CHAMADO := 15
 
 const MOEDAS_INICIAIS := 200
 const ESPACOS_INICIAIS := 4
-const ESPACOS_MAXIMO := 8
+## Os espaços do prédio, e o total com os da ala oeste.
+const ESPACOS_PREDIO := 8
+const ESPACOS_MAXIMO := 12
 const FUNCIONARIOS_MAXIMO := 2
 const LIMITE_AREA := 3
 
@@ -178,7 +182,7 @@ const FUNCIONARIOS := {
 }
 
 ## Compras únicas. Cada uma aparece na loja quando o hotel chega ao nível.
-## `exige` é o item que precisa ser comprado antes. `anexo` põe o item na parte de expansão da loja.
+## `exige` é o item que precisa ser comprado antes, e `espacos`, quantos já devem estar abertos. `anexo` põe o item na parte de expansão da loja.
 const ITENS := {
 	"tenis": {"nome": "Tênis confortável", "faz": "você anda 25% mais rápido", "preco": 100, "nivel": 3},
 	"banheira": {"nome": "Banheira melhor", "faz": "banho na metade do tempo", "preco": 150, "nivel": 4},
@@ -187,6 +191,7 @@ const ITENS := {
 	"tunel": {"nome": "Túnel de brincar", "faz": "brincadeira na metade do tempo", "preco": 200, "nivel": 7},
 	"vasos": {"nome": "Vasos de plantas", "faz": "a gorjeta sobe de 20% para 30%", "preco": 220, "nivel": 7},
 	"musica": {"nome": "Música calma", "faz": "mais tempo para separar os pets", "preco": 200, "nivel": 8},
+	"ala": {"nome": "Ala das caminhas", "faz": "abre lugar para mais 4 espaços, com cama para mais 4 pets", "preco": 900, "nivel": 7, "espacos": 8, "anexo": true},
 	"terreno": {"nome": "Terreno ao lado", "faz": "abre espaço para os anexos e dá mais 1 vaga de funcionário", "preco": 800, "nivel": 8, "anexo": true},
 	"adestramento": {"nome": "Escola de adestramento", "faz": "pets pedem aulas de 45 moedas, e quem se forma não briga mais", "preco": 1000, "nivel": 9, "exige": "terreno", "anexo": true},
 	"fonte": {"nome": "Fonte de água", "faz": "os pets já chegam mais felizes", "preco": 350, "nivel": 9},
@@ -484,6 +489,16 @@ static func aulas_do_dia(hospedes: Array[Dictionary], semente: int, dia: int, it
 		if sorteio.randf() < (CHANCE_AULA_FORMADO if h.formado else CHANCE_AULA):
 			aulas += 1
 			h.pedidos.append(_pedido("aula", sorteio.randf_range(30, 130)))
+
+
+## Segundos entre dois hóspedes, conforme quantos o dia tem.
+static func intervalo_chegada(quantos: int) -> float:
+	return minf(INTERVALO_CHEGADA, ULTIMA_CHEGADA / maxi(1, quantos - 1))
+
+
+## Se dois espaços ficam lado a lado. Entre o prédio e a ala oeste há uma parede.
+static func sao_vizinhos(a: int, b: int) -> bool:
+	return absi(a - b) == 1 and maxi(a, b) != ESPACOS_PREDIO
 
 
 static func pede(hospede: Dictionary, tipo: String) -> bool:
