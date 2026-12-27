@@ -482,22 +482,6 @@ static func casos_da_clinica(hospedes: Array[Dictionary], semente: int, dia: int
 			hospedes[sorteio.randi_range(0, hospedes.size() - 1)].pedidos.append(_pedido("emergencia", sorteio.randf_range(60, 150)))
 
 
-## Diz quem já é formado e acrescenta os pedidos de aula. Também usa um sorteio à parte.
-static func aulas_do_dia(hospedes: Array[Dictionary], semente: int, dia: int, itens: Array, clientes := {}) -> void:
-	var aulas := 0
-	for i in hospedes.size():
-		var h := hospedes[i]
-		h.aulas = clientes.get(h.nome, {}).get("aulas", 0)
-		h.formado = h.aulas >= TRUQUES.size()
-		if not "adestramento" in itens or not h.especie in ESPECIES_NA_ESCOLA or aulas >= AULAS_POR_DIA:
-			continue
-		var sorteio := RandomNumberGenerator.new()
-		sorteio.seed = hash([semente, dia, i, "aula"])
-		if sorteio.randf() < (CHANCE_AULA_FORMADO if h.formado else CHANCE_AULA):
-			aulas += 1
-			h.pedidos.append(_pedido("aula", sorteio.randf_range(30, 130)))
-
-
 ## Diz quem já é castrado ou ainda está de repouso e acrescenta os pedidos de castração.
 ## Também usa um sorteio à parte, e deixa para outro dia quem já tem tratamento, emergência ou aula.
 static func castracoes_do_dia(hospedes: Array[Dictionary], semente: int, dia: int, itens: Array, clientes := {}) -> void:
@@ -520,6 +504,22 @@ static func castracoes_do_dia(hospedes: Array[Dictionary], semente: int, dia: in
 		if sorteio.randf() < CHANCE_CASTRACAO:
 			castracoes += 1
 			h.pedidos.append(_pedido("castracao", sorteio.randf_range(5, 90)))
+
+
+## Diz quem já é formado e acrescenta os pedidos de aula. Também usa um sorteio à parte.
+static func aulas_do_dia(hospedes: Array[Dictionary], semente: int, dia: int, itens: Array, clientes := {}) -> void:
+	var aulas := 0
+	for i in hospedes.size():
+		var h := hospedes[i]
+		h.aulas = clientes.get(h.nome, {}).get("aulas", 0)
+		h.formado = h.aulas >= TRUQUES.size()
+		if not "adestramento" in itens or not h.especie in ESPECIES_NA_ESCOLA or aulas >= AULAS_POR_DIA:
+			continue
+		var sorteio := RandomNumberGenerator.new()
+		sorteio.seed = hash([semente, dia, i, "aula"])
+		if sorteio.randf() < (CHANCE_AULA_FORMADO if h.formado else CHANCE_AULA):
+			aulas += 1
+			h.pedidos.append(_pedido("aula", sorteio.randf_range(30, 130)))
 
 
 static func pede(hospede: Dictionary, tipo: String) -> bool:

@@ -480,9 +480,9 @@ func _ready() -> void:
 		variaveis.append(_itens[id])
 	for id: String in _enfeites:
 		variaveis.append(_enfeites[id])
+	variaveis.append(_banco)
 	variaveis.append(_festa)
 	variaveis.append(_jardim_leste)
-	variaveis.append(_banco)
 	variaveis.append_array(_lotes.values())
 	Formas.fundir(self, variaveis)
 	for n in variaveis:
@@ -965,6 +965,28 @@ func _montar_itens() -> void:
 		m.material_override = Formas.material(ouro)
 
 
+## A mesa junto da parede, com a luminária, e o carrinho com os instrumentos e os colares de proteção.
+func _montar_castracao() -> void:
+	var verde := Color("8fae4a")
+	var metal := Color("9aa5ab")
+	var sala := _item("castracao")
+	Formas.piso(sala, "azulejo", Rect2(-12, -1.9, 3.2, 2.5), 0.025, 1.4)
+	Formas.caixa(sala, Vector3(0.6, 0.7, 1.0), MESA_CASTRACAO + Vector3(0, 0.35, 0), CREME)
+	Formas.caixa(sala, Vector3(0.85, 0.1, 1.35), MESA_CASTRACAO + Vector3(0, 0.75, 0), verde)
+	Formas.cilindro(sala, 0.05, 0.05, 2.0, Vector3(-11.8, 1.0, -1.55), metal)
+	Formas.caixa(sala, Vector3(0.05, 0.05, 0.5), Vector3(-11.8, 1.98, -1.32), metal)
+	Formas.cilindro(sala, 0.26, 0.15, 0.13, Vector3(-11.8, 1.94, -1.05), Color("ffe9a8"))
+	for x in [-11.85, -11.45]:
+		for z in [0.2, 0.6]:
+			Formas.cilindro(sala, 0.025, 0.025, 0.72, Vector3(x, 0.36, z), metal)
+	for y in [0.25, 0.74]:
+		Formas.caixa(sala, Vector3(0.52, 0.05, 0.5), Vector3(-11.65, y, 0.4), verde)
+	for i in 3:
+		Formas.caixa(sala, Vector3(0.03, 0.02, 0.3), Vector3(-11.5 + i * 0.05, 0.78, 0.4), Color("dfe5e8"))
+		Formas.cilindro(sala, 0.11, 0.19, 0.16, Vector3(-11.72, 0.85 + i * 0.07, 0.4), Color("eef7fb"))
+	_placa("Castração", Vector3(-10.0, 0.05, 0.2), sala)
+
+
 ## A mesa de atendimento e o que cada compra da clínica acrescenta em volta dela.
 func _montar_clinica() -> void:
 	var azul := Color("5fb3b0")
@@ -1020,28 +1042,6 @@ func _montar_clinica() -> void:
 			var raio := Formas.caixa(estrelas, Vector3(0.2, 0.62, 0.1), Vector3(-1.8 + i * 0.9, 3.15, -6.7), Color("ffc928"))
 			raio.rotation_degrees = Vector3(-35, 0, 0)
 			raio.rotate_object_local(Vector3.BACK, deg_to_rad(giro))
-
-
-## A mesa junto da parede, com a luminária, e o carrinho com os instrumentos e os colares de proteção.
-func _montar_castracao() -> void:
-	var verde := Color("8fae4a")
-	var metal := Color("9aa5ab")
-	var sala := _item("castracao")
-	Formas.piso(sala, "azulejo", Rect2(-12, -1.9, 3.2, 2.5), 0.025, 1.4)
-	Formas.caixa(sala, Vector3(0.6, 0.7, 1.0), MESA_CASTRACAO + Vector3(0, 0.35, 0), CREME)
-	Formas.caixa(sala, Vector3(0.85, 0.1, 1.35), MESA_CASTRACAO + Vector3(0, 0.75, 0), verde)
-	Formas.cilindro(sala, 0.05, 0.05, 2.0, Vector3(-11.8, 1.0, -1.55), metal)
-	Formas.caixa(sala, Vector3(0.05, 0.05, 0.5), Vector3(-11.8, 1.98, -1.32), metal)
-	Formas.cilindro(sala, 0.26, 0.15, 0.13, Vector3(-11.8, 1.94, -1.05), Color("ffe9a8"))
-	for x in [-11.85, -11.45]:
-		for z in [0.2, 0.6]:
-			Formas.cilindro(sala, 0.025, 0.025, 0.72, Vector3(x, 0.36, z), metal)
-	for y in [0.25, 0.74]:
-		Formas.caixa(sala, Vector3(0.52, 0.05, 0.5), Vector3(-11.65, y, 0.4), verde)
-	for i in 3:
-		Formas.caixa(sala, Vector3(0.03, 0.02, 0.3), Vector3(-11.5 + i * 0.05, 0.78, 0.4), Color("dfe5e8"))
-		Formas.cilindro(sala, 0.11, 0.19, 0.16, Vector3(-11.72, 0.85 + i * 0.07, 0.4), Color("eef7fb"))
-	_placa("Castração", Vector3(-10.0, 0.05, 0.2), sala)
 
 
 ## O terreno ao lado: a passagem, o caminho de pedra, a cerca em volta e os dois lotes.
