@@ -25,6 +25,7 @@ var area := 0
 ## Segundos passados na área comum com um pet doente.
 var exposicao := 0.0
 var vacinado_hoje := false
+var castrado_hoje := false
 var brincando := 0.0
 ## Segundos restantes do aviso de conflito; 0 quando está em paz.
 var conflito := 0.0
@@ -89,10 +90,26 @@ func imune() -> bool:
 
 ## O serviço da clínica mais urgente que este pet espera, ou "".
 func servico() -> String:
-	for tipo in ["emergencia", "tratamento", "vacina"]:
+	for tipo in ["emergencia", "tratamento", "castracao", "vacina"]:
 		if pendente(tipo):
 			return tipo
 	return ""
+
+
+## Depois da castração, o pet usa o colar de proteção e não toma banho nem brinca.
+func repousando() -> bool:
+	return hospede.get("repouso", false)
+
+
+## Os pedidos que o repouso dispensa contam como feitos, com a espera que já tinham.
+func castrar() -> void:
+	castrado_hoje = true
+	hospede.castrado = true
+	hospede.repouso = true
+	for p in hospede.pedidos:
+		if p.tipo in Regras.PARADO_NO_REPOUSO:
+			p.estado = "feito"
+	Personagens.por_colar(_corpo, hospede.especie)
 
 
 func treinando() -> bool:
@@ -325,6 +342,8 @@ func _ready() -> void:
 	add_child(_corpo)
 	_animacoes = Personagens.pet(_corpo, hospede.especie, hospede.pelo)
 	Personagens.enfeitar(_corpo, hospede.especie, Color(COLEIRAS[hospede.temperamento]), hospede.vip)
+	if repousando():
+		Personagens.por_colar(_corpo, hospede.especie)
 	if hospede.especie == "hamster":
 		_montar_bola()
 

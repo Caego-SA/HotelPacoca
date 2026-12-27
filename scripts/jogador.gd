@@ -127,12 +127,16 @@ func opcao_guia() -> Dictionary:
 			return {"acao": "espaco", "espaco": i, "texto": "Deixar no espaço %d" % (i + 1)}
 		var area := Mapa.area_em(position)
 		if area in hotel.areas():
+			if guiando.repousando():
+				return {"texto": "%s está de repouso e não pode brincar" % guiando.hospede.nome, "impedido": true}
 			if hotel.pets_na_area(area).size() >= hotel.limite_area():
 				return {"texto": "%s (máximo %d)" % ["Área comum cheia" if area == 0 else "Parque cheio", hotel.limite_area()], "impedido": true}
 			return {"acao": "area", "area": area, "texto": "Soltar para brincar"}
 		var onde := "Leve a um espaço livre ou à área comum"
 		if guiando.servico() != "":
 			onde = "Leve %s à clínica" % guiando.hospede.nome
+		elif guiando.repousando():
+			onde = "Leve %s a um espaço livre para descansar" % guiando.hospede.nome
 		elif guiando.pendente("aula"):
 			onde = "Leve %s à escola de adestramento" % guiando.hospede.nome
 		return {"texto": onde, "impedido": true}

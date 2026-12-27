@@ -957,6 +957,17 @@ func _montar_clinica() -> void:
 	for i in 3:
 		Formas.cilindro(tratamento, 0.08, 0.08, 0.24, Vector3(3.3, 1.12, 6.12 + i * 0.27), [Color("e58a2b"), Color("9a6fc0"), Color("4f9d69")][i])
 
+	# O carrinho da cirurgia, com os instrumentos e a pilha de colares de proteção.
+	var castracao := _item("castracao")
+	for x in [3.18, 3.52]:
+		for z in [4.92, 5.38]:
+			Formas.cilindro(castracao, 0.025, 0.025, 0.72, Vector3(x, 0.36, z), Color("9aa5ab"))
+	for y in [0.25, 0.74]:
+		Formas.caixa(castracao, Vector3(0.44, 0.05, 0.6), Vector3(3.35, y, 5.15), azul)
+	for i in 3:
+		Formas.caixa(castracao, Vector3(0.24, 0.02, 0.03), Vector3(3.35, 0.78, 5.3 + i * 0.05), Color("dfe5e8"))
+		Formas.cilindro(castracao, 0.19, 0.11, 0.16, Vector3(3.35, 0.85 + i * 0.07, 5.03), Color("eef7fb"))
+
 	# O giroflex das emergências, na ponta da meia-parede.
 	var pronto := _item("pronto_socorro")
 	Formas.cilindro(pronto, 0.2, 0.2, 0.08, Vector3(1.2, 1.04, 4.6), Color("4a4038"))

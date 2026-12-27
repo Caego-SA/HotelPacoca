@@ -373,7 +373,7 @@ func encerrar_dia() -> void:
 		var coracoes := 0
 		if p.satisfacao >= 80.0:
 			coracoes = 2 if p.carinhos >= Regras.CARINHOS_POR_DIA else 1
-		coracoes = partida.anotar_visita(p.hospede, coracoes, p.vacinado_hoje, p.aulas_hoje)
+		coracoes = partida.anotar_visita(p.hospede, coracoes, p.vacinado_hoje, p.aulas_hoje, p.castrado_hoje)
 		var amizade: int = partida.clientes[p.hospede.nome].coracoes
 		if coracoes > 0:
 			registrar("coracoes", coracoes)
@@ -789,7 +789,7 @@ func deixar_no_espaco(quem: Pessoa, i: int) -> bool:
 
 
 func soltar_na_area(quem: Pessoa, area := 0) -> bool:
-	if quem.guiando == null or not area in areas() or pets_na_area(area).size() >= limite_area():
+	if quem.guiando == null or quem.guiando.repousando() or not area in areas() or pets_na_area(area).size() >= limite_area():
 		return false
 	var p := _soltar(quem)
 	p.lugar = Pet.Lugar.AREA
@@ -833,7 +833,7 @@ func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
 			for p in pets:
 				if p != alvo and p.tomando_banho:
 					return "A banheira está ocupada"
-		"vacina", "tratamento", "emergencia":
+		"vacina", "tratamento", "castracao", "emergencia":
 			if alvo.guia == null or alvo.guia != quem:
 				return "Leve %s pela guia até a clínica" % alvo.hospede.nome
 			if partida.estoque[Regras.SERVICOS[tipo].suprimento] <= 0:
@@ -893,13 +893,16 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 		"banho":
 			partida.estoque.xampu -= 1
 			registrar("banhos")
-		"vacina", "tratamento", "emergencia":
+		"vacina", "tratamento", "castracao", "emergencia":
 			partida.estoque[Regras.SERVICOS[tipo].suprimento] -= 1
 			_servicos[tipo] = _servicos.get(tipo, 0) + 1
 			alvo.vacinado_hoje = alvo.vacinado_hoje or tipo == "vacina"
-			registrar({"vacina": "vacinas", "tratamento": "tratamentos", "emergencia": "emergencias"}[tipo])
+			registrar({"vacina": "vacinas", "tratamento": "tratamentos", "castracao": "castracoes", "emergencia": "emergencias"}[tipo])
+			if tipo == "castracao":
+				alvo.castrar()
 			som.tocar("moeda")
-			avisar("%s: %s, +%d moedas no fim do dia" % [alvo.hospede.nome, "vacina em dia" if tipo == "vacina" else "tudo bem agora", Regras.SERVICOS[tipo].valor])
+			var feito: String = {"vacina": "vacina em dia", "castracao": "castração feita, agora é repouso"}.get(tipo, "tudo bem agora")
+			avisar("%s: %s, +%d moedas no fim do dia" % [alvo.hospede.nome, feito, Regras.SERVICOS[tipo].valor])
 		"aula":
 			_dar_aula(alvo)
 	_agradar(alvo, alvo.atender(tipo, _extra(tipo)))

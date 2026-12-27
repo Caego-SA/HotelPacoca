@@ -9,7 +9,7 @@ const DESTAQUE := Color("c4562f")
 const NOME_SUPRIMENTO := {"racao": "Ração", "racao_especial": "Ração especial", "xampu": "Xampu", "petisco": "Petisco",
 	"sementes": "Sementes",
 	"vacina": "Vacina", "kit": "Kit de tratamento"}
-const NOME_SERVICO := {"vacina": "Vacinas", "tratamento": "Tratamentos", "emergencia": "Emergências"}
+const NOME_SERVICO := {"vacina": "Vacinas", "tratamento": "Tratamentos", "castracao": "Castrações", "emergencia": "Emergências"}
 ## Altura das três colunas da preparação: com o desafio do dia, a tela ainda cabe em 720.
 const ALTURA_LISTAS := 470.0
 const TRANCADO := Color("a8967f")
@@ -245,6 +245,10 @@ func _descrever(p: Pet) -> String:
 		t += "\nDoente: pode passar para outros\nquando brincam juntos"
 	elif p.vacinado_hoje or h.get("imune", false):
 		t += "\nVacina em dia"
+	if p.repousando():
+		t += "\nDe repouso: sem banho nem brincadeira"
+	elif h.get("castrado", false):
+		t += "\nCastrado: suja menos" + (" e não disputa\nterritório" if h.temperamento == "territorial" else "")
 	if p.servico() != "":
 		t += "\nLeve pela guia até a clínica"
 	if p.aulas() == Regras.TRUQUES.size():
@@ -491,7 +495,7 @@ func _tela_preparar() -> void:
 	var chegam := _coluna(esquerda, 0)
 	for h in j.hospedes():
 		var extra: String = "" if h.especial == "" else ", " + Regras.NOME_ESPECIAL[h.especial]
-		var pede := {"vacina": ", vacina", "tratamento": ", doente", "aula": ", aula"}
+		var pede := {"vacina": ", vacina", "tratamento": ", doente", "castracao": ", castração", "aula": ", aula"}
 		for tipo in pede:
 			if Regras.pede(h, tipo):
 				extra += pede[tipo]
@@ -500,7 +504,10 @@ func _tela_preparar() -> void:
 		elif h.dias > 1:
 			extra += ", fica %d dias" % h.dias
 		var linha := _linha(chegam if h.dia_da_estadia == 1 else ficaram, 6)
-		_rotulo(linha, "%s (%s%s%s)" % [h.nome, Regras.NOME_ESPECIE[h.especie], ", VIP" if h.vip else "", extra], 15)
+		var quem := _rotulo(linha, "%s (%s%s%s)" % [h.nome, Regras.NOME_ESPECIE[h.especie], ", VIP" if h.vip else "", extra], 15)
+		# Com muitos pedidos, a linha quebra em vez de alargar a tela.
+		quem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_esticar(quem)
 		if h.coracoes > 0:
 			_coracoes(linha, h.coracoes, 14)
 

@@ -18,6 +18,7 @@ const TEXTOS := {
 	"vips": "Agrade %d hóspedes VIP",
 	"vacinas": "Aplique %d vacinas",
 	"tratamentos": "Cure %d pets doentes",
+	"castracoes": "Castre %d pets",
 	"emergencias": "Atenda %d emergências a tempo",
 	"aulas": "Dê %d aulas de adestramento",
 	"desafios": "Vença %d desafios do dia",
@@ -40,6 +41,9 @@ static func disponiveis(partida: Partida) -> Array[String]:
 		tipos.append("vacinas")
 	if "tratamento" in partida.itens:
 		tipos.append("tratamentos")
+	# Cada pet só é castrado uma vez: sem ninguém por castrar, o objetivo não teria fim.
+	if "castracao" in partida.itens and partida.quantos_por_castrar() >= criar("castracoes", partida).meta:
+		tipos.append("castracoes")
 	if "pronto_socorro" in partida.itens:
 		tipos.append("emergencias")
 	if "adestramento" in partida.itens:
@@ -70,6 +74,6 @@ static func criar(tipo: String, partida: Partida) -> Dictionary:
 		"especiais": meta = 1 + floori(nivel / 4.0)
 		"vips": meta = 1 + floori(nivel / 6.0)
 		"vacinas", "aulas": meta = 1 + floori(nivel / 4.0)
-		"tratamentos": meta = 1 + floori(nivel / 6.0)
+		"tratamentos", "castracoes": meta = 1 + floori(nivel / 6.0)
 		"emergencias", "desafios": meta = 1 + floori(nivel / 15.0)
 	return {"tipo": tipo, "meta": meta, "feito": 0, "moedas": 20 + 5 * nivel, "reputacao": 4}

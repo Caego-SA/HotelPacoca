@@ -22,6 +22,7 @@ func _rodar() -> void:
 	_testar_eventos_e_amizade()
 	await _testar_novidades_do_dia()
 	await _testar_clinica()
+	await _testar_castracao()
 	await _testar_estadias()
 	await _testar_expansao()
 	_testar_desafios()
@@ -647,6 +648,106 @@ func _testar_clinica() -> void:
 		h.avancar(Regras.TEMPO_CONTAGIO + 1.0)
 		_confere(h.pets[1].doente() == (caso == "comum"), "contágio na área comum: " + caso)
 		h.free()
+	await process_frame
+
+
+## Cada cão ou gato é castrado uma vez, descansa com o colar e depois fica mais tranquilo.
+func _testar_castracao() -> void:
+	var p := Partida.new()
+	p.semente = 5
+	p.dia = 20
+	p.espacos = 8
+	p.nivel = 20
+	p.moedas = 40000
+	_confere(not p.comprar_item("castracao") and not p.comprar_suprimento("kit", 1), "a clínica vem antes da castração")
+	p.itens.assign(["clinica", "tratamento", "pronto_socorro", "terreno", "adestramento", "viveiro", "toca"])
+	var antes := p.hospedes()
+	_confere(p.comprar_item("castracao"), "com a clínica, a castração fica à venda")
+	var depois := p.hospedes()
+	for i in antes.size():
+		_confere(antes[i].nome == depois[i].nome and str(depois[i].pedidos.slice(0, antes[i].pedidos.size())) == str(antes[i].pedidos), "comprar a castração não troca hóspedes nem pedidos")
+	p.itens.assign(["clinica", "castracao", "viveiro", "toca"])
+	_confere(p.comprar_suprimento("kit", 1), "a castração também põe o kit à venda")
+	var total := 0
+	var paciente := {}
+	for dia in range(20, 60):
+		p.dia = dia
+		var hoje := p.hospedes().filter(func(h: Dictionary) -> bool: return Regras.pede(h, "castracao"))
+		total += hoje.size()
+		_confere(hoje.size() <= Regras.CASTRACOES_POR_DIA and p.necessidade().kit == hoje.size(), "há um limite de castrações, e cada uma gasta um kit")
+		_confere(hoje.all(func(h: Dictionary) -> bool: return h.especie in ["cao", "gato"]), "só cães e gatos são castrados")
+		if paciente.is_empty() and not hoje.is_empty():
+			paciente = hoje[0]
+			p.anotar_visita(paciente, 0, false, 0, true)
+			var de_novo: Dictionary = p.hospedes().filter(func(h: Dictionary) -> bool: return h.nome == paciente.nome)[0]
+			_confere(de_novo.castrado and not Regras.pede(de_novo, "castracao") and de_novo.sujeiras.size() == 1, "quem é castrado não pede de novo e suja menos")
+	_confere(total > 10, "a castração aparece (%d em 40 dias)" % total)
+
+	# Quem continua no hotel passa o dia seguinte de repouso; depois volta à rotina.
+	p.dia = p.clientes[paciente.nome].castrado + 1
+	paciente.dias = 4
+	p.hospedar(paciente, 0, 80.0)
+	var seguinte := p.hospedes()[0]
+	_confere(seguinte.repouso and Regras.pede(seguinte, "comida") and not Regras.pede(seguinte, "banho") and not Regras.pede(seguinte, "brincar"), "no dia seguinte ainda há repouso")
+	p.dia += 1
+	_confere(not p.hospedes()[0].repouso and Regras.pede(p.hospedes()[0], "brincar"), "o repouso acaba")
+
+	p.completar_objetivos()
+	p.salvar("user://castracao.json")
+	var lida := Partida.carregar("user://castracao.json")
+	_confere(JSON.stringify(lida.para_dados()) == JSON.stringify(p.para_dados()) and lida.clientes[paciente.nome].castrado > 0, "a castração é salva")
+	var antiga := p.para_dados().duplicate(true)
+	antiga.clientes[paciente.nome].erase("castrado")
+	antiga.itens = ["clinica"]
+	var q := Partida.de_dados(JSON.parse_string(JSON.stringify(antiga)))
+	_confere(q.clientes[paciente.nome].castrado == 0 and q.itens == ["clinica"] and q.comprar_item("castracao"), "jogo salvo antes da castração continua valendo")
+
+	_confere("castracoes" in Objetivos.disponiveis(p), "a castração vira objetivo")
+	for nome in Regras.NOMES:
+		p.clientes[nome] = {"castrado": 1}
+	_confere(p.quantos_por_castrar() == 0 and not "castracoes" in Objetivos.disponiveis(p), "sem ninguém por castrar, não há objetivo impossível")
+
+	var bravo := _hospede("cao", "territorial")
+	_confere(Regras.se_estranham(bravo, _hospede("cao")), "o territorial se estranha com os da mesma espécie")
+	bravo.castrado = true
+	_confere(not Regras.se_estranham(bravo, _hospede("cao")) and Regras.se_estranham(bravo, _hospede("gato")), "castrado, só se estranha com outra espécie")
+
+	var h := _hotel()
+	h.partida.itens.assign(["clinica", "castracao"])
+	h.partida.estoque.kit = 1
+	h.partida.objetivos.clear()
+	var c := _paciente("castracao")
+	c.pedidos.append(Regras._pedido("brincar", 0.0))
+	c.pedidos.append(Regras._pedido("banho", 300.0))
+	c.pedidos.append(Regras._pedido("comida", 300.0))
+	_abrir(h, [c])
+	h.avancar(0.1)
+	h.guiar(h.jogador, h.pets[0])
+	h.jogador.position = Mapa.PONTO_CLINICA
+	h.jogador.apertar_cuidar()
+	h.avancar(Regras.DURACAO.castracao + 0.2)
+	var pet := h.pets[0]
+	_confere(pet.castrado_hoje and pet.repousando() and not pet.na_mesa and h.partida.estoque.kit == 0, "o jogador castra o pet na mesa da clínica")
+	_confere(pet.hospede.pedidos.filter(func(x: Dictionary) -> bool: return x.estado != "feito").map(func(x: Dictionary) -> String: return x.tipo) == ["comida"], "o repouso dispensa o banho e a brincadeira, mas não a comida")
+	h.jogador.position = Mapa.ENTRADA_AREA[0] + Vector3(1.5, 0, 0)
+	h.jogador.apertar_guia()
+	_confere(pet.guia == h.jogador and not h.soltar_na_area(h.jogador), "de repouso, não vai para a área comum")
+	_confere(h.deixar_no_espaco(h.jogador, 0), "e descansa no espaço")
+	h.encerrar_dia()
+	_confere(h.resumo.clinica == 130 and h.partida.clientes["cao"].castrado == 1, "a castração é paga à parte e vai para o álbum")
+	h.free()
+
+	h = _hotel()
+	h.partida.itens.assign(["clinica", "castracao"])
+	h.partida.estoque.kit = 1
+	h.partida.funcionarios.append("veterinario")
+	_abrir(h, [_paciente("castracao")])
+	h.avancar(0.1)
+	h.guiar(h.jogador, h.pets[0])
+	h.deixar_no_espaco(h.jogador, 0)
+	h.avancar(40.0)
+	_confere(h.pets[0].castrado_hoje and h.pets[0].lugar == Pet.Lugar.ESPACO, "o veterinário castra e devolve o pet ao espaço")
+	h.free()
 	await process_frame
 
 

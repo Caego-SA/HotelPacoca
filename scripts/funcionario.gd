@@ -118,7 +118,7 @@ func _planejar() -> Array[Dictionary]:
 					{"faz": "cuidar", "tipo": "banho"}, {"faz": "ir", "ponto": _entrada(alvo)}, {"faz": "espaco"},
 				]
 		"veterinario":
-			for tipo in ["emergencia", "tratamento", "vacina"]:
+			for tipo in ["emergencia", "tratamento", "castracao", "vacina"]:
 				if hotel.partida.estoque[Regras.SERVICOS[tipo].suprimento] <= 0:
 					continue
 				alvo = _mais_urgente(tipo, func(_p: Pet) -> bool: return true)

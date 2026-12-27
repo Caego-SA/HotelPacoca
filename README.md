@@ -35,7 +35,7 @@ O viveiro (nível 6) e a toca (nível 9) são compras que trazem espécies novas
 
 ## Depois do nível 10
 
-O hotel continua a crescer até o nível 20. A clínica veterinária (nível 11) traz as vacinas e, com novas compras, pets doentes, emergências com tempo contado e um veterinário para contratar. Um pet doente contamina, na área comum, quem não está com a vacina em dia. A partir do nível 12, cada dia oferece um desafio com aposta e prêmio.
+O hotel continua a crescer até o nível 20. A clínica veterinária (nível 11) traz as vacinas e, com novas compras, pets doentes, emergências com tempo contado, a sala de castração e um veterinário para contratar. Um pet doente contamina, na área comum, quem não está com a vacina em dia. A castração (nível 14) é feita uma vez em cada cão ou gato: ele descansa com o colar de proteção, sem banho nem brincadeira, e depois suja menos e, se for territorial, deixa de se estranhar com os da mesma espécie. A partir do nível 12, cada dia oferece um desafio com aposta e prêmio.
 
 ## Desenvolvimento
 
