@@ -112,7 +112,7 @@ func _planejar() -> void:
 	if eu.guiando != null:
 		var g := eu.guiando
 		if _pode_atender(g):
-			_plano = [{"ponto": Mapa.PONTO_CLINICA, "tecla": "E"}]
+			_plano = [{"ponto": Mapa.SALAS[Regras.SERVICOS[g.servico()].sala].ponto, "tecla": "E"}]
 		elif _pode_treinar(g):
 			_plano = [{"ponto": Mapa.PONTO_AULA, "tecla": "E"}]
 		elif g.pendente("banho") and hotel.partida.estoque.xampu > 0 and not hotel.pets.any(func(q: Pet) -> bool: return q.tomando_banho):

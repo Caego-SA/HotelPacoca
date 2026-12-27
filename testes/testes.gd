@@ -659,14 +659,14 @@ func _testar_castracao() -> void:
 	p.espacos = 8
 	p.nivel = 20
 	p.moedas = 40000
-	_confere(not p.comprar_item("castracao") and not p.comprar_suprimento("kit", 1), "a clínica vem antes da castração")
+	_confere(not p.comprar_suprimento("kit", 1), "o kit depende de uma compra")
 	p.itens.assign(["clinica", "tratamento", "pronto_socorro", "terreno", "adestramento", "viveiro", "toca"])
 	var antes := p.hospedes()
-	_confere(p.comprar_item("castracao"), "com a clínica, a castração fica à venda")
+	_confere(p.comprar_item("castracao"), "a castração fica à venda")
 	var depois := p.hospedes()
 	for i in antes.size():
 		_confere(antes[i].nome == depois[i].nome and str(depois[i].pedidos.slice(0, antes[i].pedidos.size())) == str(antes[i].pedidos), "comprar a castração não troca hóspedes nem pedidos")
-	p.itens.assign(["clinica", "castracao", "viveiro", "toca"])
+	p.itens.assign(["castracao", "viveiro", "toca"])
 	_confere(p.comprar_suprimento("kit", 1), "a castração também põe o kit à venda")
 	var total := 0
 	var paciente := {}
@@ -698,9 +698,9 @@ func _testar_castracao() -> void:
 	_confere(JSON.stringify(lida.para_dados()) == JSON.stringify(p.para_dados()) and lida.clientes[paciente.nome].castrado > 0, "a castração é salva")
 	var antiga := p.para_dados().duplicate(true)
 	antiga.clientes[paciente.nome].erase("castrado")
-	antiga.itens = ["clinica"]
+	antiga.itens = ["estatua"]
 	var q := Partida.de_dados(JSON.parse_string(JSON.stringify(antiga)))
-	_confere(q.clientes[paciente.nome].castrado == 0 and q.itens == ["clinica"] and q.comprar_item("castracao"), "jogo salvo antes da castração continua valendo")
+	_confere(q.clientes[paciente.nome].castrado == 0 and q.itens == ["estatua"] and q.comprar_item("castracao"), "jogo salvo antes da castração continua valendo")
 
 	_confere("castracoes" in Objetivos.disponiveis(p), "a castração vira objetivo")
 	for nome in Regras.NOMES:
@@ -713,7 +713,7 @@ func _testar_castracao() -> void:
 	_confere(not Regras.se_estranham(bravo, _hospede("cao")) and Regras.se_estranham(bravo, _hospede("gato")), "castrado, só se estranha com outra espécie")
 
 	var h := _hotel()
-	h.partida.itens.assign(["clinica", "castracao"])
+	h.partida.itens.assign(["castracao"])
 	h.partida.estoque.kit = 1
 	h.partida.objetivos.clear()
 	var c := _paciente("castracao")
@@ -724,17 +724,21 @@ func _testar_castracao() -> void:
 	h.avancar(0.1)
 	h.guiar(h.jogador, h.pets[0])
 	h.jogador.position = Mapa.PONTO_CLINICA
+	_confere(h.jogador.opcao_cuidar().get("tipo", "") != "castracao", "a castração não é feita na clínica")
+	h.jogador.position = Mapa.PONTO_CASTRACAO
 	h.jogador.apertar_cuidar()
-	h.avancar(Regras.DURACAO.castracao + 0.2)
+	h.avancar(1.0)
 	var pet := h.pets[0]
-	_confere(pet.castrado_hoje and pet.repousando() and not pet.na_mesa and h.partida.estoque.kit == 0, "o jogador castra o pet na mesa da clínica")
+	_confere(pet.na_mesa and pet.position.distance_to(Mapa.MESA_CASTRACAO) < 1.0, "o pet sobe na mesa da sala de castração")
+	h.avancar(Regras.DURACAO.castracao)
+	_confere(pet.castrado_hoje and pet.repousando() and not pet.na_mesa and h.partida.estoque.kit == 0, "o jogador castra o pet")
 	_confere(pet.hospede.pedidos.filter(func(x: Dictionary) -> bool: return x.estado != "feito").map(func(x: Dictionary) -> String: return x.tipo) == ["comida"], "o repouso dispensa o banho e a brincadeira, mas não a comida")
 	h.jogador.position = Mapa.ENTRADA_AREA[0] + Vector3(1.5, 0, 0)
 	h.jogador.apertar_guia()
 	_confere(pet.guia == h.jogador and not h.soltar_na_area(h.jogador), "de repouso, não vai para a área comum")
 	_confere(h.deixar_no_espaco(h.jogador, 0), "e descansa no espaço")
 	h.encerrar_dia()
-	_confere(h.resumo.clinica == 130 and h.partida.clientes["cao"].castrado == 1, "a castração é paga à parte e vai para o álbum")
+	_confere(h.resumo.castracao == 130 and h.resumo.clinica == 0 and h.partida.clientes["cao"].castrado == 1, "a castração é paga à parte e vai para o álbum")
 	h.free()
 
 	h = _hotel()
@@ -746,6 +750,12 @@ func _testar_castracao() -> void:
 	h.guiar(h.jogador, h.pets[0])
 	h.deixar_no_espaco(h.jogador, 0)
 	h.avancar(40.0)
+	# Quem chega à recepção vai a qualquer canto sem ficar preso na mesa encostada na parede.
+	for ida: Array in [[Vector3(-11.0, 0, 1.6), Vector3(-11.25, 0, -3.0)], [Vector3(-11.3, 0, -3.0), Vector3(-11.0, 0, 3.2)], [Vector3(-9.5, 0, 1.6), Mapa.PARADA.cama + Mapa.centro_espaco(0)]]:
+		var onde: Vector3 = ida[0]
+		for i in 240:
+			onde = h.mapa.corrigir(onde.move_toward(Mapa.desvio(onde, ida[1]), 0.12), Pessoa.RAIO)
+		_confere(onde.distance_to(ida[1]) < 0.4, "a mesa de castração não prende quem vai de %s a %s" % ida)
 	_confere(h.pets[0].castrado_hoje and h.pets[0].lugar == Pet.Lugar.ESPACO, "o veterinário castra e devolve o pet ao espaço")
 	h.free()
 	await process_frame

@@ -124,7 +124,7 @@ func _planejar() -> Array[Dictionary]:
 				alvo = _mais_urgente(tipo, func(_p: Pet) -> bool: return true)
 				if alvo != null:
 					return [
-						{"faz": "ir_alvo"}, {"faz": "guiar"}, {"faz": "ir", "ponto": Mapa.PONTO_CLINICA},
+						{"faz": "ir_alvo"}, {"faz": "guiar"}, {"faz": "ir", "ponto": Mapa.SALAS[Regras.SERVICOS[tipo].sala].ponto},
 						{"faz": "cuidar", "tipo": tipo}, {"faz": "ir", "ponto": _entrada(alvo)}, {"faz": "espaco"},
 					]
 		"adestrador":

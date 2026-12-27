@@ -47,6 +47,15 @@ const PONTO_BANHO := Vector3(-1, 0, 3.8)
 ## A clínica ocupa o vão entre o banho e a área comum, depois de comprada.
 const MESA := Vector3(2.45, 0, 5.6)
 const PONTO_CLINICA := Vector3(2.45, 0, 4.3)
+## A sala de castração fica junto da parede oeste, entre a recepção e os espaços.
+const MESA_CASTRACAO := Vector3(-11.45, 0, -0.65)
+const PONTO_CASTRACAO := Vector3(-10.35, 0, -0.65)
+const CONTORNO_MESA := -10.5
+## Onde o pet é atendido em cada sala, e de onde a pessoa o atende.
+const SALAS := {
+	"clinica": {"mesa": MESA, "ponto": PONTO_CLINICA},
+	"castracao": {"mesa": MESA_CASTRACAO, "ponto": PONTO_CASTRACAO},
+}
 ## De onde vêm os chamados da noite que não são de um pet.
 const ONDE_CHAMA := {"telefone": Vector3(-9.0, 0, 6.0), "torneira": BANHEIRA}
 const BALCAO := Rect2(-10.5, 5.6, 3.0, 0.8)
@@ -101,11 +110,15 @@ var _lanterna: OmniLight3D
 var _luminaria: OmniLight3D
 var _espacos := 0
 var _tem_clinica := false
+## É de todos os mapas porque `desvio` não depende de um: sem a sala, os caminhos ficam como eram.
+static var _tem_castracao := false
 var _tem_terreno := false
 var _tem_escola := false
 ## O jardim do lado leste, que dá lugar ao terreno, e o que mostra cada lote ainda vazio.
 var _jardim_leste: Node3D
 var _lotes := {}
+## O banco que fica no lugar da sala de castração até ela ser comprada.
+var _banco: Node3D
 
 
 static func centro_espaco(i: int) -> Vector3:
@@ -192,7 +205,17 @@ static func desvio(de: Vector3, para: Vector3) -> Vector3:
 		if de.z > PASSAGEM + 0.2:
 			return Vector3(de.x, 0, PASSAGEM)
 		return Vector3(para.x, 0, PASSAGEM)
-	return mira
+	return _em_volta_da_mesa(de, mira)
+
+
+## A mesa de castração encosta na parede: quem passaria por cima dela dá a volta pelo lado de dentro.
+static func _em_volta_da_mesa(de: Vector3, para: Vector3) -> Vector3:
+	var z := MESA_CASTRACAO.z
+	if not _tem_castracao or (de.z > z) == (para.z > z):
+		return para
+	if lerpf(de.x, para.x, (z - de.z) / (para.z - de.z)) > CONTORNO_MESA - 0.05:
+		return para
+	return Vector3(CONTORNO_MESA, 0, de.z if de.x < CONTORNO_MESA - 0.1 else para.z)
 
 
 ## Empurra um círculo para fora das paredes e móveis.
@@ -221,6 +244,8 @@ func _obstaculos() -> Array[Rect2]:
 	lista.append_array(MEIAS_PAREDES)
 	if _tem_clinica:
 		lista.append(Rect2(MESA.x - 0.75, MESA.z - 0.4, 1.5, 0.8))
+	if _tem_castracao:
+		lista.append(Rect2(-12, MESA_CASTRACAO.z - 0.7, 1.0, 1.4))
 	if _tem_terreno:
 		var vao := PASSAGEM_LESTE - VAO_LESTE / 2.0
 		lista.append(Rect2(12.0, -7, 0.3, vao + 7.0))
@@ -249,6 +274,8 @@ func camera_ate() -> float:
 func atualizar(partida: Partida) -> void:
 	_espacos = partida.espacos
 	_tem_clinica = "clinica" in partida.itens
+	_tem_castracao = "castracao" in partida.itens
+	_banco.visible = not _tem_castracao
 	_tem_terreno = "terreno" in partida.itens
 	_tem_escola = "adestramento" in partida.itens
 	_jardim_leste.visible = not _tem_terreno
@@ -406,7 +433,7 @@ func _ready() -> void:
 		Formas.modelo(self, "moveis/kitchenBar", Vector3(-9.99 + i * 0.99, 0, 6), 2.3, 180)
 	Formas.modelo(self, "moveis/computerScreen", Vector3(-9.7, 0.96, 6), 1.6)
 	Formas.modelo(self, "moveis/plantSmall1", Vector3(-8.1, 0.96, 6), 1.9)
-	Formas.modelo(self, "moveis/bench", Vector3(-11.6, 0, -1.4), 2.2, 90)
+	_banco = Formas.modelo(self, "moveis/bench", Vector3(-11.6, 0, -1.4), 2.2, 90)
 	Formas.modelo(self, "moveis/lampRoundFloor", Vector3(-11.6, 0, 4.9), 2.1)
 	Formas.modelo(self, "moveis/bookcaseOpenLow", Vector3(11.6, 0, -0.6), 2.2, -90)
 	_placa("Recepção", Vector3(-8.8, 0.04, 4.75))
@@ -455,6 +482,7 @@ func _ready() -> void:
 		variaveis.append(_enfeites[id])
 	variaveis.append(_festa)
 	variaveis.append(_jardim_leste)
+	variaveis.append(_banco)
 	variaveis.append_array(_lotes.values())
 	Formas.fundir(self, variaveis)
 	for n in variaveis:
@@ -904,7 +932,7 @@ func _montar_itens() -> void:
 		peca.rotation_degrees.z = 90
 
 	var vasos := _item("vasos")
-	for p in [Vector3(-11.6, 0, 0.2), Vector3(11.5, 0, -3.65), Vector3(-11.5, 0, 6.5), Vector3(-3.8, 0, 6.4)]:
+	for p in [Vector3(-11.6, 0, 1.2), Vector3(11.5, 0, -3.65), Vector3(-11.5, 0, 6.5), Vector3(-3.8, 0, 6.4)]:
 		Formas.modelo(vasos, "moveis/pottedPlant", p, 2.8)
 
 	var musica := _item("musica")
@@ -912,6 +940,7 @@ func _montar_itens() -> void:
 		Formas.modelo(musica, "moveis/speaker", Vector3(x, 0, 0.6), 2.0)
 
 	_montar_clinica()
+	_montar_castracao()
 	_montar_terreno()
 	_montar_escola()
 	_montar_parque()
@@ -957,17 +986,6 @@ func _montar_clinica() -> void:
 	for i in 3:
 		Formas.cilindro(tratamento, 0.08, 0.08, 0.24, Vector3(3.3, 1.12, 6.12 + i * 0.27), [Color("e58a2b"), Color("9a6fc0"), Color("4f9d69")][i])
 
-	# O carrinho da cirurgia, com os instrumentos e a pilha de colares de proteção.
-	var castracao := _item("castracao")
-	for x in [3.18, 3.52]:
-		for z in [4.92, 5.38]:
-			Formas.cilindro(castracao, 0.025, 0.025, 0.72, Vector3(x, 0.36, z), Color("9aa5ab"))
-	for y in [0.25, 0.74]:
-		Formas.caixa(castracao, Vector3(0.44, 0.05, 0.6), Vector3(3.35, y, 5.15), azul)
-	for i in 3:
-		Formas.caixa(castracao, Vector3(0.24, 0.02, 0.03), Vector3(3.35, 0.78, 5.3 + i * 0.05), Color("dfe5e8"))
-		Formas.cilindro(castracao, 0.19, 0.11, 0.16, Vector3(3.35, 0.85 + i * 0.07, 5.03), Color("eef7fb"))
-
 	# O giroflex das emergências, na ponta da meia-parede.
 	var pronto := _item("pronto_socorro")
 	Formas.cilindro(pronto, 0.2, 0.2, 0.08, Vector3(1.2, 1.04, 4.6), Color("4a4038"))
@@ -1002,6 +1020,28 @@ func _montar_clinica() -> void:
 			var raio := Formas.caixa(estrelas, Vector3(0.2, 0.62, 0.1), Vector3(-1.8 + i * 0.9, 3.15, -6.7), Color("ffc928"))
 			raio.rotation_degrees = Vector3(-35, 0, 0)
 			raio.rotate_object_local(Vector3.BACK, deg_to_rad(giro))
+
+
+## A mesa junto da parede, com a luminária, e o carrinho com os instrumentos e os colares de proteção.
+func _montar_castracao() -> void:
+	var verde := Color("8fae4a")
+	var metal := Color("9aa5ab")
+	var sala := _item("castracao")
+	Formas.piso(sala, "azulejo", Rect2(-12, -1.9, 3.2, 2.5), 0.025, 1.4)
+	Formas.caixa(sala, Vector3(0.6, 0.7, 1.0), MESA_CASTRACAO + Vector3(0, 0.35, 0), CREME)
+	Formas.caixa(sala, Vector3(0.85, 0.1, 1.35), MESA_CASTRACAO + Vector3(0, 0.75, 0), verde)
+	Formas.cilindro(sala, 0.05, 0.05, 2.0, Vector3(-11.8, 1.0, -1.55), metal)
+	Formas.caixa(sala, Vector3(0.05, 0.05, 0.5), Vector3(-11.8, 1.98, -1.32), metal)
+	Formas.cilindro(sala, 0.26, 0.15, 0.13, Vector3(-11.8, 1.94, -1.05), Color("ffe9a8"))
+	for x in [-11.85, -11.45]:
+		for z in [0.2, 0.6]:
+			Formas.cilindro(sala, 0.025, 0.025, 0.72, Vector3(x, 0.36, z), metal)
+	for y in [0.25, 0.74]:
+		Formas.caixa(sala, Vector3(0.52, 0.05, 0.5), Vector3(-11.65, y, 0.4), verde)
+	for i in 3:
+		Formas.caixa(sala, Vector3(0.03, 0.02, 0.3), Vector3(-11.5 + i * 0.05, 0.78, 0.4), Color("dfe5e8"))
+		Formas.cilindro(sala, 0.11, 0.19, 0.16, Vector3(-11.72, 0.85 + i * 0.07, 0.4), Color("eef7fb"))
+	_placa("Castração", Vector3(-10.0, 0.05, 0.2), sala)
 
 
 ## O terreno ao lado: a passagem, o caminho de pedra, a cerca em volta e os dois lotes.

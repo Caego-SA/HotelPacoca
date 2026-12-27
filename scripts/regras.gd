@@ -116,13 +116,14 @@ const PREMIOS_ALBUM := {
 	"coreto": {"nome": "Casinha dourada no jardim", "coracoes": 100},
 }
 
-## Clínica: cada serviço gasta um suprimento e é pago à parte da diária.
+## Cada serviço gasta um suprimento, é pago à parte da diária e acontece na mesa da sua sala.
 const SERVICOS := {
-	"vacina": {"suprimento": "vacina", "valor": 45, "reputacao": 1, "acao": "Vacinar %s"},
-	"tratamento": {"suprimento": "kit", "valor": 90, "reputacao": 1, "acao": "Tratar %s"},
-	"castracao": {"suprimento": "kit", "valor": 130, "reputacao": 2, "acao": "Castrar %s"},
-	"emergencia": {"suprimento": "kit", "valor": 160, "reputacao": 2, "acao": "Socorrer %s"},
+	"vacina": {"sala": "clinica", "suprimento": "vacina", "valor": 45, "reputacao": 1, "acao": "Vacinar %s"},
+	"tratamento": {"sala": "clinica", "suprimento": "kit", "valor": 90, "reputacao": 1, "acao": "Tratar %s"},
+	"emergencia": {"sala": "clinica", "suprimento": "kit", "valor": 160, "reputacao": 2, "acao": "Socorrer %s"},
+	"castracao": {"sala": "castracao", "suprimento": "kit", "valor": 130, "reputacao": 2, "acao": "Castrar %s"},
 }
+const NOME_SALA := {"clinica": "a clínica", "castracao": "a sala de castração"}
 ## Suprimentos que dependem de uma compra: qualquer uma da lista os põe à venda.
 const SUPRIMENTO_EXIGE := {"vacina": ["clinica"], "kit": ["tratamento", "castracao"], "sementes": ["viveiro", "toca"]}
 ## Dias até a vacina vencer. Quem está em dia adoece menos e não pega doença dos outros.
@@ -183,7 +184,7 @@ const FUNCIONARIOS := {
 	"banhista": {"nome": "Banhista", "salario": 40, "faz": "dá banho"},
 	"monitor": {"nome": "Monitor", "salario": 50, "faz": "leva para brincar e separa"},
 	"limpeza": {"nome": "Auxiliar de limpeza", "salario": 40, "faz": "limpa xixi e cocô"},
-	"veterinario": {"nome": "Veterinário", "salario": 90, "faz": "atende na clínica", "exige": "clinica"},
+	"veterinario": {"nome": "Veterinário", "salario": 90, "faz": "atende na clínica e castra", "exige": "clinica"},
 	"adestrador": {"nome": "Adestrador", "salario": 80, "faz": "dá aulas na escola", "exige": "adestramento"},
 }
 
@@ -205,7 +206,7 @@ const ITENS := {
 	"clinica": {"nome": "Clínica veterinária", "faz": "pets pedem vacina, e cada uma rende 45 moedas", "preco": 1000, "nivel": 11},
 	"parque": {"nome": "Parque dos pets", "faz": "um segundo lugar para brincar, longe da área comum", "preco": 2000, "nivel": 12, "exige": "terreno", "anexo": true},
 	"tratamento": {"nome": "Sala de tratamento", "faz": "chegam pets doentes, e cada cura rende 90 moedas", "preco": 1800, "nivel": 13, "exige": "clinica"},
-	"castracao": {"nome": "Sala de castração", "faz": "cães e gatos pedem castração, e cada uma rende 130 moedas", "preco": 2000, "nivel": 14, "exige": "clinica"},
+	"castracao": {"nome": "Sala de castração", "faz": "cães e gatos pedem castração, e cada uma rende 130 moedas", "preco": 2000, "nivel": 14},
 	"sala_equipe": {"nome": "Sala da equipe", "faz": "mais 1 vaga de funcionário", "preco": 2500, "nivel": 15},
 	"pronto_socorro": {"nome": "Pronto-socorro", "faz": "emergências com tempo contado, 160 moedas cada", "preco": 3000, "nivel": 16, "exige": "tratamento"},
 	"equipamento": {"nome": "Equipamento moderno", "faz": "atendimento na clínica na metade do tempo", "preco": 3000, "nivel": 17, "exige": "clinica"},

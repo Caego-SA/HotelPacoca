@@ -250,7 +250,7 @@ func _descrever(p: Pet) -> String:
 	elif h.get("castrado", false):
 		t += "\nCastrado: suja menos" + (" e não disputa\nterritório" if h.temperamento == "territorial" else "")
 	if p.servico() != "":
-		t += "\nLeve pela guia até a clínica"
+		t += "\nLeve pela guia até " + Regras.NOME_SALA[Regras.SERVICOS[p.servico()].sala]
 	if p.aulas() == Regras.TRUQUES.size():
 		t += "\nFormado: não se estranha com ninguém"
 	elif p.aulas() > 0:
@@ -792,6 +792,8 @@ func _tela_resumo() -> void:
 		faltas.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_esticar(faltas)
 	var da_clinica := "     Clínica: %d" % r.clinica if r.clinica > 0 else ""
+	if r.castracao > 0:
+		da_clinica += "     Castração: %d" % r.castracao
 	if r.escola > 0:
 		da_clinica += "     Escola: %d" % r.escola
 	_rotulo(v, "Recebido: %d%s     Salários: %d     Em caixa: %d moedas" % [r.recebido, da_clinica, r.salarios, hotel.partida.moedas], 20, DESTAQUE)
@@ -814,7 +816,7 @@ func _tela_resumo() -> void:
 		var feitos: Array[String] = []
 		for tipo in r.servicos:
 			feitos.append("%s: %d" % [NOME_SERVICO[tipo], r.servicos[tipo]])
-		_rotulo(cumpridos, "Atendimentos na clínica. " + ", ".join(feitos), 16)
+		_rotulo(cumpridos, "Atendimentos. " + ", ".join(feitos), 16)
 	if r.aulas > 0:
 		_rotulo(cumpridos, "Aulas de adestramento: %d" % r.aulas + (". Formados: %s (+%d moedas)" % [", ".join(r.formados), Regras.PREMIO_FORMATURA * r.formados.size()] if not r.formados.is_empty() else ""), 16)
 	if not r.amigos.is_empty():

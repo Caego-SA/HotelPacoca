@@ -41,6 +41,7 @@ func comecar(tipo: String, alvo: Node3D) -> void:
 	elif tipo == "aula":
 		alvo.treino = 0.0
 	elif Regras.SERVICOS.has(tipo):
+		alvo.sala = Regras.SERVICOS[tipo].sala
 		alvo.na_mesa = true
 
 
