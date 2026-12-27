@@ -17,6 +17,7 @@ var _prontas := {}
 var _vez := {}
 var _bolhas: CPUParticles3D
 var _chuva: Array[CPUParticles3D] = []
+var _chuva_da_ala: Array[CPUParticles3D] = []
 var _anel: MeshInstance3D
 var _tutores: Array[Tutor] = []
 var _trazidos := 0
@@ -47,6 +48,9 @@ func _ready() -> void:
 	for faixa in [Rect2(-22, -8, 9.4, 22), Rect2(12.6, -8, 9.4, 22), Rect2(-12.5, 7.6, 25, 6)]:
 		# Na frente ela nasce mais baixa, para não passar diante do salão.
 		_chuva.append(_faixa_de_chuva(faixa, 7.0 if faixa.position.y < 0.0 else 2.6))
+	# Com a ala oeste, a primeira faixa dá lugar a estas duas, em volta dela.
+	for faixa in [Rect2(-22, 0.2, 9.4, 13.8), Rect2(-31, -8, 6.2, 22)]:
+		_chuva_da_ala.append(_faixa_de_chuva(faixa, 2.6 if faixa.position.y > 0.0 else 7.0))
 
 	var aro := TorusMesh.new()
 	aro.inner_radius = 0.58
@@ -162,9 +166,11 @@ func _process(_delta: float) -> void:
 	var no_dia := hotel.fase == Hotel.Fase.DIA
 	_bolhas.emitting = no_dia and hotel.pets.any(func(p: Pet) -> bool: return p.tomando_banho)
 	var chovendo := hotel.fase in [Hotel.Fase.DIA, Hotel.Fase.PREPARAR] and hotel.partida.evento() == "chuva"
-	for c in _chuva:
-		c.emitting = chovendo
-		c.visible = chovendo
+	var com_ala := "ala" in hotel.partida.itens
+	for c in _chuva + _chuva_da_ala:
+		var cai := chovendo and (not com_ala if c == _chuva[0] else com_ala or not c in _chuva_da_ala)
+		c.emitting = cai
+		c.visible = cai
 	var perto := hotel.jogador.pet_perto() if no_dia else null
 	_anel.visible = perto != null and not perto.tomando_banho
 	if perto != null:

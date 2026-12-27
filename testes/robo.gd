@@ -187,7 +187,7 @@ func _escolher_espaco(p: Pet) -> int:
 	elif p.hospede.especie != "cao":
 		for i in ordem:
 			if hotel.espaco_livre(i, p) and hotel.pets.all(func(q: Pet) -> bool:
-					return absi(q.espaco - i) != 1 or q.espaco < 0 or not Regras.especies_se_estranham(q.hospede.especie, p.hospede.especie)):
+					return not Regras.sao_vizinhos(q.espaco, i) or q.espaco < 0 or not Regras.especies_se_estranham(q.hospede.especie, p.hospede.especie)):
 				return i
 	for i in ordem:
 		if hotel.espaco_livre(i, p):

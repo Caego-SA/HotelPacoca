@@ -24,6 +24,7 @@ func _rodar() -> void:
 	await _testar_clinica()
 	await _testar_estadias()
 	await _testar_expansao()
+	await _testar_ala()
 	_testar_desafios()
 	await _testar_especies_novas()
 	await _testar_partes_juntas()
@@ -848,6 +849,106 @@ func _testar_expansao() -> void:
 	h.jogador.comando = Vector2(1, 0)
 	h.avancar(2.0)
 	_confere(h.jogador.position.x < 12.0, "sem o terreno, a parede leste é fechada")
+	h.free()
+	await process_frame
+
+
+## A ala oeste, com mais quatro espaços.
+func _testar_ala() -> void:
+	# Um jogo salvo antes da ala, com o prédio cheio.
+	var p := Partida.new()
+	p.semente = 5
+	p.dia = 20
+	p.espacos = 8
+	p.nivel = 7
+	p.moedas = 5000
+	p.divisorias.assign([6])
+	p.comedouros.assign([7])
+	p.completar_objetivos()
+	var antiga: Dictionary = JSON.parse_string(JSON.stringify(p.para_dados()))
+	p = Partida.de_dados(antiga)
+	_confere(p.espacos == 8 and p.itens.is_empty() and p.divisorias == [6] and p.comedouros == [7], "jogo salvo antes da ala continua valendo")
+	_confere(p.quantos_hospedes() == 8 and not p.comprar_espaco(), "sem a ala, o prédio para em 8 espaços")
+	p.espacos = 7
+	_confere(not p.comprar_item("ala"), "a ala só vem com o prédio cheio")
+	p.espacos = 8
+	_confere(p.comprar_item("ala") and p.quantos_hospedes() == 8, "a ala abre lugar, mas cada espaço é comprado")
+	for i in 4:
+		_confere(p.comprar_espaco(), "a ala recebe o espaço %d" % (9 + i))
+	_confere(not p.comprar_espaco() and p.espacos == 12 and p.quantos_hospedes() == 12, "com a ala, cabem 12 pets")
+	_confere(not p.comprar_divisoria(7) and p.comprar_divisoria(8) and p.comprar_comedouro(11), "a parede já separa os espaços 8 e 9")
+	_confere(JSON.stringify(Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados()))).para_dados()) == JSON.stringify(p.para_dados()), "a ala é salva")
+	for dia in range(20, 60):
+		p.dia = dia
+		var nomes := {}
+		for h in p.hospedes():
+			nomes[h.nome] = true
+		_confere(nomes.size() == 12, "12 pets diferentes no dia %d" % dia)
+	_confere(Regras.intervalo_chegada(8) == Regras.INTERVALO_CHEGADA and Regras.intervalo_chegada(12) * 11 <= Regras.ULTIMA_CHEGADA + 0.01, "com 12 pets, o último não chega mais tarde")
+	for i in Regras.ESPACOS_MAXIMO:
+		_confere(Mapa.espaco_em(Mapa.centro_espaco(i)) == i and Mapa.espaco_em(Mapa.centro_espaco(i) + Vector3(1.4, 0, 2.6)) == i, "o espaço %d está onde deveria" % (i + 1))
+
+	var h := _hotel()
+	h.partida.itens.assign(["ala", "terreno"])
+	h.partida.espacos = 12
+	_abrir(h, [_hospede("cao"), _hospede("gato"), _hospede("gato").merged({"nome": "outro"}, true)])
+	for i in 3:
+		h.guiar(h.jogador, h.pets[i])
+		h.deixar_no_espaco(h.jogador, [7, 8, 0][i])
+	_confere(not h.vizinho_incomoda(h.pets[0]) and not h.vizinho_incomoda(h.pets[1]), "os espaços 8 e 9 não são vizinhos")
+	h.guiar(h.jogador, h.pets[0])
+	h.deixar_no_espaco(h.jogador, 9)
+	_confere(h.vizinho_incomoda(h.pets[1]), "na ala, os vizinhos também incomodam")
+	h.partida.divisorias.append(8)
+	_confere(not h.vizinho_incomoda(h.pets[1]), "a divisória funciona na ala")
+	h.partida.funcionarios.assign(["limpeza"])
+	h.partida.hospedados.clear()
+	_abrir(h, [_hospede("cao")])
+
+	# Do fundo da ala ao resto do hotel, com um pet na guia, só pela passagem da parede oeste.
+	var quem := h.equipe[0]
+	h.guiar(quem, h.pets[0])
+	for ponto: Vector3 in [Mapa.centro_espaco(11), Vector3(20.5, 0, 6), Vector3(-23.8, 0, -1.4), Mapa.PONTO_BANHO, Mapa.centro_espaco(8), Mapa.centro_espaco(0), Mapa.centro_espaco(10), Vector3(-11, 0, 4.5), Vector3(-13, 0, -1.4), Vector3(4.6, 0, 6)]:
+		var chegou := false
+		var furou := false
+		for passo in 1800:
+			var antes: Array[Vector3] = [quem.position, h.pets[0].position]
+			chegou = quem._ir(ponto, 0.4, 1.0 / 30.0)
+			h.pets[0].mover(1.0 / 30.0)
+			var depois: Array[Vector3] = [quem.position, h.pets[0].position]
+			for i in 2:
+				if (antes[i].x > Mapa.PAREDE_OESTE) != (depois[i].x > Mapa.PAREDE_OESTE):
+					furou = furou or absf(depois[i].z - Mapa.PASSAGEM_OESTE) > Mapa.VAO_OESTE / 2.0
+			if chegou:
+				break
+		_confere(chegou and not furou, "há caminho pela ala até %s (parou em %s)" % [ponto, quem.position])
+	h.free()
+
+	# Um dia cheio cabe no relógio e, à noite, a ronda passa pelos dois lados.
+	h = _hotel()
+	h.partida = Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados())))
+	h.preparar()
+	h.abrir_hotel()
+	h.avancar(120.0)
+	_confere(h.pets.size() == 12 and h.pets.all(func(q: Pet) -> bool: return q.hospede.pedidos.all(func(d: Dictionary) -> bool: return d.hora + 1.0 + Regras.ULTIMA_CHEGADA < Regras.DURACAO_DIA)), "os 12 pets chegam a tempo")
+	h.partida.hospedados.clear()
+	h.partida.hospedar(_hospede("cao"), 11, 80.0)
+	h.partida.hospedar(_hospede("gato"), 2, 80.0)
+	h.resumo = {"dia": h.partida.dia}
+	h.anoitecer()
+	_confere(Mapa.espaco_em(Vector3(h.jogador.position.x, 0, -5)) == 11, "a ronda começa na ala")
+	var viu := {}
+	for passo in 40:
+		h.passar_noite(1.0)
+		viu[Mapa.espaco_em(Vector3(h.jogador.position.x, 0, -5))] = true
+	_confere(viu.has(11) and viu.has(2), "a ronda atravessa a passagem")
+	h.free()
+	h = _hotel()
+	_abrir(h, [])
+	h.jogador.position = Vector3(-11, 0, Mapa.PASSAGEM_OESTE)
+	h.jogador.comando = Vector2(-1, 0)
+	h.avancar(2.0)
+	_confere(h.jogador.position.x > -12.0, "sem a ala, a parede oeste é fechada")
 	h.free()
 	await process_frame
 
