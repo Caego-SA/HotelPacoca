@@ -43,6 +43,7 @@ const OURO := Color("ffc928")
 static var _pelos := {}
 static var _movimentos := {}
 static var _pele: StandardMaterial3D
+static var _plastico: StandardMaterial3D
 
 
 static func pet(pai: Node3D, especie: String, pelo: int) -> AnimationPlayer:
@@ -95,6 +96,35 @@ static func enfeitar(pai: Node3D, especie: String, cor: Color, vip: bool) -> voi
 	for i in 5:
 		var volta := Vector3(0.27, 0.68, 0).rotated(Vector3.UP, TAU * i / 5.0)
 		Formas.cilindro(coroa, 0.08, 0.0, 0.2, volta, OURO)
+
+
+## Colar de proteção de quem foi castrado: um cone transparente em volta da cabeça do cão ou do gato.
+static func por_colar(pai: Node3D, especie: String) -> void:
+	var gato := especie == "gato"
+	var pescoco := _prender(_esqueleto(pai), "Bone.002" if gato else "Neck2", gato)
+	var cone := CylinderMesh.new()
+	cone.bottom_radius = 0.55
+	cone.top_radius = 1.0
+	cone.height = 0.85
+	cone.radial_segments = 14
+	cone.cap_top = false
+	cone.cap_bottom = false
+	var colar := Formas.peca(pescoco, cone, Vector3(0, 0.55, 0.75) if gato else Vector3(0, 0.4, 0.3), Color.WHITE)
+	colar.rotation_degrees.x = 38 if gato else 28
+	colar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _plastico == null:
+		_plastico = StandardMaterial3D.new()
+		_plastico.albedo_color = Color(0.86, 0.95, 1.0, 0.55)
+		_plastico.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_plastico.cull_mode = BaseMaterial3D.CULL_DISABLED
+	colar.material_override = _plastico
+	# A borda clara deixa o colar visível de longe.
+	var borda := TorusMesh.new()
+	borda.inner_radius = 0.95
+	borda.outer_radius = 1.07
+	borda.rings = 14
+	borda.ring_segments = 4
+	Formas.peca(colar, borda, Vector3(0, 0.425, 0), Color("f7fbff"))
 
 
 ## Boné de quem trabalha ao ar livre. Os eixos do ponto são os do mundo, com a pessoa de frente (+Z).

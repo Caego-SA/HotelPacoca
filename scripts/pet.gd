@@ -17,6 +17,8 @@ var guia: Pessoa = null
 var tempo := 0.0
 var tomando_banho := false
 var na_mesa := false
+## A sala da mesa em que está sendo atendido, em Mapa.SALAS.
+var sala := "clinica"
 ## Parte do percurso da escola já feita, de 0 a 1, ou -1 fora da aula.
 var treino := -1.0
 var aulas_hoje := 0
@@ -25,6 +27,7 @@ var area := 0
 ## Segundos passados na área comum com um pet doente.
 var exposicao := 0.0
 var vacinado_hoje := false
+var castrado_hoje := false
 var brincando := 0.0
 ## Segundos restantes do aviso de conflito; 0 quando está em paz.
 var conflito := 0.0
@@ -87,12 +90,28 @@ func imune() -> bool:
 	return vacinado_hoje or hospede.get("imune", false) or Regras.pede(hospede, "tratamento")
 
 
-## O serviço da clínica mais urgente que este pet espera, ou "".
-func servico() -> String:
-	for tipo in ["emergencia", "tratamento", "vacina"]:
-		if pendente(tipo):
+## O serviço mais urgente que este pet espera, em qualquer sala ou só na dada, ou "".
+func servico(em_sala := "") -> String:
+	for tipo in ["emergencia", "tratamento", "castracao", "vacina"]:
+		if pendente(tipo) and em_sala in ["", Regras.SERVICOS[tipo].sala]:
 			return tipo
 	return ""
+
+
+## Depois da castração, o pet usa o colar de proteção e não toma banho nem brinca.
+func repousando() -> bool:
+	return hospede.get("repouso", false)
+
+
+## Os pedidos que o repouso dispensa contam como feitos, com a espera que já tinham.
+func castrar() -> void:
+	castrado_hoje = true
+	hospede.castrado = true
+	hospede.repouso = true
+	for p in hospede.pedidos:
+		if p.tipo in Regras.PARADO_NO_REPOUSO:
+			p.estado = "feito"
+	Personagens.por_colar(_corpo, hospede.especie)
 
 
 func treinando() -> bool:
@@ -243,7 +262,7 @@ func mover(dt: float) -> void:
 	if tomando_banho:
 		position = Mapa.BANHEIRA + Vector3(0, 0.45, 0)
 	elif na_mesa:
-		position = Mapa.MESA + Vector3(0, 0.82, 0)
+		position = Mapa.SALAS[sala].mesa + Vector3(0, 0.82, 0)
 	elif treinando():
 		position = Mapa.no_percurso(treino)
 	elif guia != null:
@@ -325,6 +344,8 @@ func _ready() -> void:
 	add_child(_corpo)
 	_animacoes = Personagens.pet(_corpo, hospede.especie, hospede.pelo)
 	Personagens.enfeitar(_corpo, hospede.especie, Color(COLEIRAS[hospede.temperamento]), hospede.vip)
+	if repousando():
+		Personagens.por_colar(_corpo, hospede.especie)
 	if hospede.especie == "hamster":
 		_montar_bola()
 

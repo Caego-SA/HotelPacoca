@@ -57,7 +57,7 @@ const CHANCE_VIP := 0.2
 
 const SATISFACAO_INICIAL := 70.0
 const GANHO := {"comida": 8.0, "banho": 10.0, "brincar": 10.0, "remedio": 5.0, "petisco": 12.0, "carinho": 4.0,
-	"vacina": 3.0, "tratamento": 10.0, "emergencia": 15.0, "aula": 8.0}
+	"vacina": 3.0, "tratamento": 10.0, "castracao": 6.0, "emergencia": 15.0, "aula": 8.0}
 const GANHO_BRINCAR_BRINCALHAO := 18.0
 const TOLERANCIA_PEDIDO := 35.0
 const PERDA_PEDIDO := 0.12
@@ -80,7 +80,7 @@ const PAUSA_CONFLITO := 12.0
 const TEMPO_BRINCAR := 12.0
 
 const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2,
-	"vacina": 2.5, "tratamento": 5.0, "emergencia": 5.0, "aula": 7.0,
+	"vacina": 2.5, "tratamento": 5.0, "castracao": 6.0, "emergencia": 5.0, "aula": 7.0,
 	"pesadelo": 1.5, "sede": 1.2, "frio": 1.2, "telefone": 1.5, "torneira": 1.2}
 const FATOR_FUNCIONARIO := 1.6
 const VELOCIDADE_JOGADOR := 4.5
@@ -120,14 +120,16 @@ const PREMIOS_ALBUM := {
 	"coreto": {"nome": "Casinha dourada no jardim", "coracoes": 100},
 }
 
-## Clínica: cada serviço gasta um suprimento e é pago à parte da diária.
+## Cada serviço gasta um suprimento, é pago à parte da diária e acontece na mesa da sua sala.
 const SERVICOS := {
-	"vacina": {"suprimento": "vacina", "valor": 45, "reputacao": 1, "acao": "Vacinar %s"},
-	"tratamento": {"suprimento": "kit", "valor": 90, "reputacao": 1, "acao": "Tratar %s"},
-	"emergencia": {"suprimento": "kit", "valor": 160, "reputacao": 2, "acao": "Socorrer %s"},
+	"vacina": {"sala": "clinica", "suprimento": "vacina", "valor": 45, "reputacao": 1, "acao": "Vacinar %s"},
+	"tratamento": {"sala": "clinica", "suprimento": "kit", "valor": 90, "reputacao": 1, "acao": "Tratar %s"},
+	"emergencia": {"sala": "clinica", "suprimento": "kit", "valor": 160, "reputacao": 2, "acao": "Socorrer %s"},
+	"castracao": {"sala": "castracao", "suprimento": "kit", "valor": 130, "reputacao": 2, "acao": "Castrar %s"},
 }
+const NOME_SALA := {"clinica": "a clínica", "castracao": "a sala de castração"}
 ## Suprimentos que dependem de uma compra: qualquer uma da lista os põe à venda.
-const SUPRIMENTO_EXIGE := {"vacina": ["clinica"], "kit": ["tratamento"], "sementes": ["viveiro", "toca"]}
+const SUPRIMENTO_EXIGE := {"vacina": ["clinica"], "kit": ["tratamento", "castracao"], "sementes": ["viveiro", "toca"]}
 ## Dias até a vacina vencer. Quem está em dia adoece menos e não pega doença dos outros.
 const VALIDADE_VACINA := 10
 const VACINAS_POR_DIA := 3
@@ -139,6 +141,15 @@ const PRAZO_EMERGENCIA := 60.0
 const PERDA_EMERGENCIA := 25.0
 ## Segundos com um doente na área comum até o outro pet adoecer.
 const TEMPO_CONTAGIO := 10.0
+## Castração: acontece uma vez na vida de cada cão ou gato. Depois dela, o territorial não disputa mais
+## território e o pet suja no máximo uma vez por dia.
+const ESPECIES_CASTRADAS := ["cao", "gato"]
+const CASTRACOES_POR_DIA := 2
+const CHANCE_CASTRACAO := 0.35
+## Dias, depois do da cirurgia, em que quem continua no hotel ainda usa o colar e fica de repouso.
+const DIAS_DE_REPOUSO := 1
+## O que o pet deixa de pedir enquanto está de repouso.
+const PARADO_NO_REPOUSO := ["banho", "brincar", "aula"]
 
 ## Escola de adestramento: cada aula ensina um truque e é paga à parte. No último, o pet se forma
 ## e não se estranha com mais ninguém. Depois disso ele só treina de vez em quando.
@@ -177,7 +188,7 @@ const FUNCIONARIOS := {
 	"banhista": {"nome": "Banhista", "salario": 40, "faz": "dá banho"},
 	"monitor": {"nome": "Monitor", "salario": 50, "faz": "leva para brincar e separa"},
 	"limpeza": {"nome": "Auxiliar de limpeza", "salario": 40, "faz": "limpa xixi e cocô"},
-	"veterinario": {"nome": "Veterinário", "salario": 90, "faz": "atende na clínica", "exige": "clinica"},
+	"veterinario": {"nome": "Veterinário", "salario": 90, "faz": "atende na clínica e castra", "exige": "clinica"},
 	"adestrador": {"nome": "Adestrador", "salario": 80, "faz": "dá aulas na escola", "exige": "adestramento"},
 }
 
@@ -200,6 +211,7 @@ const ITENS := {
 	"clinica": {"nome": "Clínica veterinária", "faz": "pets pedem vacina, e cada uma rende 45 moedas", "preco": 1000, "nivel": 11},
 	"parque": {"nome": "Parque dos pets", "faz": "um segundo lugar para brincar, longe da área comum", "preco": 2000, "nivel": 12, "exige": "terreno", "anexo": true},
 	"tratamento": {"nome": "Sala de tratamento", "faz": "chegam pets doentes, e cada cura rende 90 moedas", "preco": 1800, "nivel": 13, "exige": "clinica"},
+	"castracao": {"nome": "Sala de castração", "faz": "cães e gatos pedem castração, e cada uma rende 130 moedas", "preco": 2000, "nivel": 14},
 	"sala_equipe": {"nome": "Sala da equipe", "faz": "mais 1 vaga de funcionário", "preco": 2500, "nivel": 15},
 	"pronto_socorro": {"nome": "Pronto-socorro", "faz": "emergências com tempo contado, 160 moedas cada", "preco": 3000, "nivel": 16, "exige": "tratamento"},
 	"equipamento": {"nome": "Equipamento moderno", "faz": "atendimento na clínica na metade do tempo", "preco": 3000, "nivel": 17, "exige": "clinica"},
@@ -229,7 +241,7 @@ const NOME_ESPECIE := {"cao": "cão", "gato": "gato", "passaro": "pássaro", "ha
 const NOME_TEMPERAMENTO := {"calmo": "calmo", "brincalhao": "brincalhão", "territorial": "territorial"}
 const NOME_ESPECIAL := {"": "", "remedio": "remédio", "dieta": "dieta especial"}
 const NOME_PEDIDO := {"comida": "comida", "banho": "banho", "brincar": "brincar", "remedio": "remédio",
-	"vacina": "vacina", "tratamento": "tratamento", "emergencia": "socorro urgente", "aula": "aula"}
+	"vacina": "vacina", "tratamento": "tratamento", "castracao": "castração", "emergencia": "socorro urgente", "aula": "aula"}
 
 const NOMES := [
 	"Thor", "Mel", "Luna", "Bidu", "Nina", "Fred", "Amora", "Simba", "Pipoca", "Tobias",
@@ -475,6 +487,30 @@ static func casos_da_clinica(hospedes: Array[Dictionary], semente: int, dia: int
 			hospedes[sorteio.randi_range(0, hospedes.size() - 1)].pedidos.append(_pedido("emergencia", sorteio.randf_range(60, 150)))
 
 
+## Diz quem já é castrado ou ainda está de repouso e acrescenta os pedidos de castração.
+## Também usa um sorteio à parte, e deixa para outro dia quem já tem tratamento, emergência ou aula.
+static func castracoes_do_dia(hospedes: Array[Dictionary], semente: int, dia: int, itens: Array, clientes := {}) -> void:
+	var castracoes := 0
+	for i in hospedes.size():
+		var h := hospedes[i]
+		var quando: int = clientes.get(h.nome, {}).get("castrado", 0)
+		h.castrado = quando > 0
+		h.repouso = h.castrado and dia - quando <= DIAS_DE_REPOUSO
+		if h.castrado:
+			h.sujeiras = h.sujeiras.slice(0, 1)
+			if h.repouso:
+				h.pedidos.assign(h.pedidos.filter(func(p: Dictionary) -> bool: return not p.tipo in PARADO_NO_REPOUSO))
+			continue
+		if not "castracao" in itens or not h.especie in ESPECIES_CASTRADAS or castracoes >= CASTRACOES_POR_DIA \
+				or pede(h, "tratamento") or pede(h, "emergencia") or pede(h, "aula"):
+			continue
+		var sorteio := RandomNumberGenerator.new()
+		sorteio.seed = hash([semente, dia, i, "castracao"])
+		if sorteio.randf() < CHANCE_CASTRACAO:
+			castracoes += 1
+			h.pedidos.append(_pedido("castracao", sorteio.randf_range(5, 90)))
+
+
 ## Diz quem já é formado e acrescenta os pedidos de aula. Também usa um sorteio à parte.
 static func aulas_do_dia(hospedes: Array[Dictionary], semente: int, dia: int, itens: Array, clientes := {}) -> void:
 	var aulas := 0
@@ -527,7 +563,11 @@ static func especies_se_estranham(a: String, b: String) -> bool:
 static func se_estranham(a: Dictionary, b: Dictionary) -> bool:
 	if a.get("formado", false) or b.get("formado", false):
 		return false
-	return especies_se_estranham(a.especie, b.especie) or a.temperamento == "territorial" or b.temperamento == "territorial"
+	return especies_se_estranham(a.especie, b.especie) or _disputa_territorio(a) or _disputa_territorio(b)
+
+
+static func _disputa_territorio(hospede: Dictionary) -> bool:
+	return hospede.temperamento == "territorial" and not hospede.get("castrado", false)
 
 
 static func diaria(hospede: Dictionary, itens: Array = []) -> int:

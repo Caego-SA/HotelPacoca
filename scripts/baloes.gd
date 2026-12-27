@@ -3,7 +3,7 @@ extends Control
 ## Desenha, sobre o mundo, os pedidos e a satisfação de cada pet e o progresso dos cuidados.
 
 const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brincar": Color("4f9d69"), "remedio": Color("d6392f"),
-	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "emergencia": Color("d6392f"), "aula": Color("5c62c4"),
+	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "castracao": Color("7d7426"), "emergencia": Color("d6392f"), "aula": Color("5c62c4"),
 	"pesadelo": Color("7a4fa8"), "sede": Color("3f8fd2"), "frio": Color("4a9fb5"), "telefone": Color("e58a2b"), "torneira": Color("3f8fd2")}
 const TINTA := Color("5b3a21")
 
@@ -134,6 +134,11 @@ static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 			em.draw_line(c - d * 9.0 - lado * 3.5, c - d * 9.0 + lado * 3.5, b, 2.0, true)
 			em.draw_line(c - d * 4.5, c + d * 4.0, b, 6.0, true)
 			em.draw_line(c + d * 4.0, c + d * 10.0, b, 1.6, true)
+		"castracao":
+			# Tesoura aberta: as duas lâminas e as argolas.
+			for x: float in [-1.0, 1.0]:
+				em.draw_line(c + Vector2(4.5 * x, -9), c + Vector2(-3.2 * x, 3), b, 2.4, true)
+				em.draw_arc(c + Vector2(-4.6 * x, 6), 3.0, 0, TAU, 14, b, 2.0, true)
 		"pesadelo":
 			# Nuvem escura com um raio.
 			for p in [Vector3(-5, -2, 4), Vector3(0, -4, 5), Vector3(5, -2, 4)]:

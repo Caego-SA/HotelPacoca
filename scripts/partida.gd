@@ -17,7 +17,8 @@ var funcionarios: Array[String] = []
 var nivel := 1
 var reputacao := 0
 var objetivos: Array[Dictionary] = []
-## O álbum: nome -> {especie, temperamento, especial, pelo, visitas, coracoes, ultimo, vacinado, aulas}.
+## O álbum: nome -> {especie, temperamento, especial, pelo, visitas, coracoes, ultimo, vacinado, castrado, aulas}.
+## `vacinado` e `castrado` guardam o dia, ou 0.
 var clientes := {}
 ## Quem dormiu no hotel e continua hoje: {nome, especie, temperamento, especial, pelo, vip,
 ## dias, dia_da_estadia, espaco, satisfacao}.
@@ -55,6 +56,7 @@ func hospedes() -> Array[Dictionary]:
 	lista.append_array(chegam)
 	Regras.casos_da_clinica(lista, semente, dia, itens, clientes)
 	Regras.aulas_do_dia(lista, semente, dia, itens, clientes)
+	Regras.castracoes_do_dia(lista, semente, dia, itens, clientes)
 	return lista
 
 
@@ -74,10 +76,10 @@ func hospedar(hospede: Dictionary, espaco: int, satisfacao: float) -> void:
 # --- Amizade ---
 
 ## Anota o dia do pet no álbum; uma estadia longa conta como uma visita só. Devolve quantos corações o pet ganhou.
-func anotar_visita(hospede: Dictionary, novos: int, vacinado := false, aulas := 0) -> int:
+func anotar_visita(hospede: Dictionary, novos: int, vacinado := false, aulas := 0, castrado := false) -> int:
 	var c: Dictionary = clientes.get_or_add(hospede.nome, {
 		"especie": hospede.especie, "temperamento": hospede.temperamento, "especial": hospede.especial,
-		"pelo": hospede.pelo, "visitas": 0, "coracoes": 0, "ultimo": 0, "vacinado": 0, "aulas": 0,
+		"pelo": hospede.pelo, "visitas": 0, "coracoes": 0, "ultimo": 0, "vacinado": 0, "castrado": 0, "aulas": 0,
 	})
 	var antes: int = c.coracoes
 	c.coracoes = mini(Regras.CORACOES_MAXIMO, antes + novos)
@@ -86,6 +88,8 @@ func anotar_visita(hospede: Dictionary, novos: int, vacinado := false, aulas := 
 	c.ultimo = dia
 	if vacinado:
 		c.vacinado = dia
+	if castrado:
+		c.castrado = dia
 	c.aulas = mini(Regras.TRUQUES.size(), c.aulas + aulas)
 	if c.coracoes == Regras.CORACOES_MAXIMO and antes < Regras.CORACOES_MAXIMO:
 		moedas += Regras.PRESENTE_MELHOR_AMIGO
@@ -94,6 +98,11 @@ func anotar_visita(hospede: Dictionary, novos: int, vacinado := false, aulas := 
 
 func total_coracoes() -> int:
 	return clientes.values().reduce(func(soma: int, c: Dictionary) -> int: return soma + c.coracoes, 0)
+
+
+## Cães e gatos do álbum, já conhecidos ou não, que ainda não foram castrados.
+func quantos_por_castrar() -> int:
+	return Regras.NOMES.size() - clientes.values().filter(func(c: Dictionary) -> bool: return c.castrado > 0).size()
 
 
 func enfeites() -> Array[String]:
@@ -323,7 +332,7 @@ static func de_dados(d: Dictionary) -> Partida:
 		p.clientes[str(nome)] = {
 			"especie": str(c.especie), "temperamento": str(c.temperamento), "especial": str(c.especial),
 			"pelo": int(c.pelo), "visitas": int(c.visitas), "coracoes": int(c.coracoes), "ultimo": int(c.ultimo),
-			"vacinado": int(c.get("vacinado", 0)), "aulas": int(c.get("aulas", 0)),
+			"vacinado": int(c.get("vacinado", 0)), "castrado": int(c.get("castrado", 0)), "aulas": int(c.get("aulas", 0)),
 		}
 	for h in d.get("hospedados", []):
 		p.hospedados.append({
