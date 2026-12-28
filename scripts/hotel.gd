@@ -48,6 +48,8 @@ var _servicos := {}
 ## Aulas dadas hoje na escola, e quem se formou nelas.
 var _aulas := 0
 var _formados: Array[String] = []
+## As colheitas feitas hoje na fazenda.
+var colhidos: Array[String] = []
 var _desafio_perdido := false
 
 
@@ -176,6 +178,7 @@ func continuar_jogo() -> void:
 
 func preparar() -> void:
 	_limpar_dia()
+	_renovar_fazenda()
 	mapa.atualizar(partida)
 	_acomodar(partida.hospedes())
 	_mudar_fase(Fase.PREPARAR)
@@ -330,7 +333,13 @@ func _mover_hospedados(delta: float) -> void:
 	mapa.arrumar_espacos(pets, [jogador] as Array[Pessoa], delta)
 
 
+func _renovar_fazenda() -> void:
+	colhidos.clear()
+	mapa.fazenda.mostrar(colhidos)
+
+
 func abrir_hotel() -> void:
+	_renovar_fazenda()
 	mapa.atualizar(partida)
 	relogio = 0.0
 	_cumpridos.clear()
@@ -395,7 +404,11 @@ func encerrar_dia() -> void:
 	var da_escola := Regras.VALOR_AULA * _aulas + Regras.PREMIO_FORMATURA * _formados.size()
 	partida.moedas += da_escola
 	reputacao += Regras.REPUTACAO_AULA * _aulas
-	registrar("recebido", recebido + das_salas.clinica + das_salas.castracao + da_escola)
+	var da_fazenda := 0
+	for id in colhidos:
+		da_fazenda += Regras.COLHEITAS[id].valor
+	partida.moedas += da_fazenda
+	registrar("recebido", recebido + das_salas.clinica + das_salas.castracao + da_escola + da_fazenda)
 	if pets.all(func(p: Pet) -> bool: return p.brigas == 0):
 		registrar("paz")
 	var fiscal := ""
@@ -418,7 +431,7 @@ func encerrar_dia() -> void:
 		custo += Regras.FUNCIONARIOS[f].salario
 	resumo = {"dia": partida.dia, "contas": contas, "recebido": recebido, "salarios": custo, "sairam": salarios.sairam,
 		"cumpridos": _cumpridos.duplicate(), "niveis": _niveis.duplicate(), "fiscal": fiscal, "amigos": amigos,
-		"servicos": _servicos.duplicate(), "clinica": das_salas.clinica, "castracao": das_salas.castracao, "aulas": _aulas, "escola": da_escola, "formados": _formados.duplicate(), "desafio": desafio, "qual_desafio": partida.desafio(),
+		"servicos": _servicos.duplicate(), "clinica": das_salas.clinica, "castracao": das_salas.castracao, "aulas": _aulas, "escola": da_escola, "colheitas": colhidos.size(), "fazenda": da_fazenda, "formados": _formados.duplicate(), "desafio": desafio, "qual_desafio": partida.desafio(),
 		"enfeites": partida.enfeites().filter(func(e: String) -> bool: return not e in enfeites)}
 	_hospedar_quem_fica()
 	resumo.dormem = partida.hospedados.map(func(h: Dictionary) -> String: return h.nome)
@@ -818,6 +831,8 @@ func duracao(tipo: String) -> float:
 func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
 	if Regras.CHAMADOS.has(tipo):
 		return "" if chamado_de(alvo).get("tipo") == tipo else "Já está tudo bem"
+	if Regras.COLHEITAS.has(tipo):
+		return "" if colheita_pronta(tipo) else "%s: amanhã tem mais" % Regras.COLHEITAS[tipo].feito
 	match tipo:
 		"limpar":
 			return "" if alvo in sujeiras else "Já está limpo"
@@ -872,6 +887,9 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 	if Regras.CHAMADOS.has(tipo):
 		_atender_chamado(chamado_de(alvo))
 		return
+	if Regras.COLHEITAS.has(tipo):
+		_colher(tipo)
+		return
 	match tipo:
 		"limpar":
 			brilhou.emit("limpo", alvo.position)
@@ -915,6 +933,22 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 		"aula":
 			_dar_aula(alvo)
 	_agradar(alvo, alvo.atender(tipo, _extra(tipo)))
+
+
+func colheita_pronta(id: String) -> bool:
+	return "fazenda" in partida.itens and not id in colhidos
+
+
+func colheitas_prontas() -> int:
+	return Regras.COLHEITAS.keys().filter(colheita_pronta).size()
+
+
+func _colher(id: String) -> void:
+	colhidos.append(id)
+	mapa.fazenda.mostrar(colhidos)
+	som.tocar("moeda")
+	brilhou.emit("estrela", Fazenda.LUGARES[id])
+	avisar("%s: +%s moedas no fim do dia" % [Regras.COLHEITAS[id].feito, Regras.com_pontos(Regras.COLHEITAS[id].valor)])
 
 
 ## Cada aula ensina um truque. No último, o pet se forma.

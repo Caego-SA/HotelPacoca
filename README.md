@@ -26,10 +26,11 @@ Do dia 2 em diante, alguns pets, de qualquer espécie, ficam de 2 a 4 dias. Eles
 
 O prédio tem lugar para 8 espaços. Com todos abertos, a partir do nível 7, a **ala das caminhas** abre uma passagem na parede oeste e dá lugar a mais 4 espaços, comprados um a um. Com a casa cheia, 12 pets passam o dia e até 6 dormem no hotel.
 
-A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem na parede leste, dá mais uma vaga de funcionário e recebe dois anexos:
+A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem na parede leste, dá mais uma vaga de funcionário e recebe três anexos:
 
 - **Escola de adestramento (nível 9):** os pets pedem aulas, dadas por você ou pelo adestrador (nível 10). Cada aula ensina um truque, e a terceira forma o pet, que não se estranha com mais ninguém.
 - **Parque dos pets (nível 12):** um segundo lugar para brincar, longe da área comum.
+- **Fazenda (nível 20, 3.000 moedas):** fica depois do parque, com vacas, ovelhas, porcos, galinhas e uma horta. Cada um dos cinco lugares dá uma colheita por dia, com E, e todas juntas rendem 300 moedas.
 
 ## Pássaros e hamsters
 
@@ -71,6 +72,7 @@ Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no Git
 | `scripts/hotel.gd` | O andamento do dia e as regras dos cuidados |
 | `scripts/pet.gd`, `jogador.gd`, `funcionario.gd` | Os personagens |
 | `scripts/mapa.gd` | O cenário, os obstáculos e o lugar da cama, da comida e do banheiro em cada espaço |
+| `scripts/fazenda.gd` | A fazenda: os cercados, os animais e as colheitas |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |
 | `scripts/personagens.gd` | Os modelos, as pelagens, a coleira e as animações de pets e pessoas |
 | `scripts/pequenos.gd` | O corpo e as animações dos pássaros e hamsters, feitos em código |

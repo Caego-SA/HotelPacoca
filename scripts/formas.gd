@@ -142,11 +142,13 @@ static func fundir(raiz: Node3D, fora: Array[Node3D] = []) -> void:
 			t = p.transform * t
 			p = p.get_parent()
 		for i in n.mesh.get_surface_count():
-			var m: StandardMaterial3D = n.material_override if n.material_override != null else n.mesh.surface_get_material(i)
-			var chave: Variant = m if m.albedo_texture != null else null
+			var m: Material = n.material_override if n.material_override != null else n.mesh.surface_get_material(i)
+			# As malhas pintadas por vértice trazem as próprias cores.
+			var pintada := m is ShaderMaterial
+			var chave: Variant = m if not pintada and m.albedo_texture != null else null
 			if not grupos.has(chave):
 				grupos[chave] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "i": PackedInt32Array()}
-			_somar(grupos[chave], n.mesh.surface_get_arrays(i), t, m.albedo_color)
+			_somar(grupos[chave], n.mesh.surface_get_arrays(i), t, Color.WHITE if pintada else m.albedo_color, pintada)
 		usados.append(n)
 	for n: MeshInstance3D in usados:
 		n.mesh = null
@@ -168,12 +170,15 @@ static func fundir(raiz: Node3D, fora: Array[Node3D] = []) -> void:
 		raiz.add_child(junto)
 
 
-static func _somar(g: Dictionary, a: Array, t: Transform3D, cor: Color) -> void:
+static func _somar(g: Dictionary, a: Array, t: Transform3D, cor: Color, pintada := false) -> void:
 	var inicio: int = g.v.size()
 	var vertices: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var cores := PackedColorArray()
-	cores.resize(vertices.size())
-	cores.fill(cor)
+	if pintada:
+		cores = a[Mesh.ARRAY_COLOR]
+	else:
+		cores.resize(vertices.size())
+		cores.fill(cor)
 	g.v.append_array(t * vertices)
 	g.n.append_array(Transform3D(t.basis.inverse().transposed(), Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
 	g.c.append_array(cores)

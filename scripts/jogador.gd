@@ -49,6 +49,10 @@ func _ate(n: Node3D) -> float:
 func opcao_cuidar() -> Dictionary:
 	if hotel.fase == Hotel.Fase.NOITE:
 		return _opcao_da_noite()
+	if position.x > Fazenda.CERCA:
+		var colheita := _opcao_da_fazenda()
+		if not colheita.is_empty():
+			return colheita
 	if guiando != null:
 		for sala: String in Mapa.SALAS:
 			if guiando.servico(sala) != "" and position.distance_to(Mapa.SALAS[sala].ponto) < 1.6:
@@ -95,6 +99,18 @@ func _opcao_da_noite() -> Dictionary:
 	return melhor
 
 
+## Na fazenda, E colhe no lugar mais perto.
+func _opcao_da_fazenda() -> Dictionary:
+	var perto := ""
+	var distancia := Fazenda.ALCANCE
+	for id: String in Fazenda.LUGARES:
+		var d := position.distance_to(Fazenda.LUGARES[id])
+		if d < distancia:
+			distancia = d
+			perto = id
+	return _opcao(perto, hotel.mapa.fazenda.lugares[perto]) if perto != "" else {}
+
+
 func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 	var impedido := hotel.impedimento(tipo, alvo, self)
 	if impedido != "":
@@ -115,6 +131,8 @@ func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 		texto = Regras.CHAMADOS[tipo].acao
 		if alvo is Pet:
 			texto = texto % alvo.hospede.nome
+	if Regras.COLHEITAS.has(tipo):
+		texto = Regras.COLHEITAS[tipo].acao
 	if Regras.SERVICOS.has(tipo):
 		texto = Regras.SERVICOS[tipo].acao % alvo.hospede.nome
 	return {"tipo": tipo, "alvo": alvo, "texto": texto}
