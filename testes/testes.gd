@@ -30,6 +30,7 @@ func _rodar() -> void:
 	await _testar_fazenda()
 	await _testar_ala()
 	await _testar_carrinho()
+	await _testar_aspirador()
 	_testar_desafios()
 	await _testar_especies_novas()
 	await _testar_partes_juntas()
@@ -1196,6 +1197,108 @@ func _testar_carrinho() -> void:
 	_confere(_andar_ate(h, Vector3(7.5, 0, 5.4)) and _andar_ate(h, Vector3(11.0, 0, 5.4)), "dá para passar na frente da máquina")
 	h.free()
 	await process_frame
+
+
+## O aspirador robô: comprado no nível 5, limpa sozinho o chão e os banheiros, sem salário.
+func _testar_aspirador() -> void:
+	# Um jogo salvo de antes do aspirador, já depois do nível dele.
+	var antiga: Dictionary = JSON.parse_string(JSON.stringify(Partida.new().para_dados()))
+	antiga.nivel = 7
+	antiga.moedas = 1000
+	antiga.itens = ["tenis", "caminhas", "carrinho"]
+	var p := Partida.de_dados(antiga)
+	_confere(p.itens == ["tenis", "caminhas", "carrinho"] and p.moedas == 1000, "jogo salvo antes do aspirador continua valendo")
+	p.nivel = 4
+	_confere(not p.comprar_item("aspirador") and p.moedas == 1000, "o aspirador espera o nível 5")
+	p.nivel = 5
+	_confere(p.comprar_item("aspirador") and p.moedas == 1000 - Regras.ITENS.aspirador.preco, "o nível 5 libera o aspirador")
+	_confere("aspirador" in Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados()))).itens, "o aspirador fica salvo")
+
+	# Limpa o banheiro do pet e o chão, conta nos objetivos e volta à base.
+	var h := _com_sujeira([])
+	h.avancar(40)
+	_confere(h.sujeiras.size() == 2 and h.aspirador.position == Mapa.BASE_ASPIRADOR, "sem comprar, ninguém limpa")
+	h.free()
+	h = _com_sujeira(["aspirador"])
+	h.partida.objetivos.assign([{"tipo": "limpezas", "meta": 9, "feito": 0, "moedas": 1, "reputacao": 1}])
+	var moedas := h.partida.moedas
+	h.avancar(40)
+	_confere(h.sujeiras.is_empty(), "o aspirador limpa o banheiro e o chão")
+	_confere(h.partida.objetivos[0].feito == 2 and h.partida.moedas == moedas, "a limpeza do aspirador conta nos objetivos e não custa nada")
+	h.avancar(20)
+	_confere(h.aspirador.position.distance_to(Mapa.BASE_ASPIRADOR) < 0.1, "sem sujeira, o aspirador volta à base")
+	h.partida.funcionarios.clear()
+	h.encerrar_dia()
+	_confere(h.resumo.salarios == 0, "o aspirador não cobra salário")
+	h.free()
+
+	# O jogador pode limpar antes, e o auxiliar não repete o que o aspirador já está limpando.
+	h = _com_sujeira(["aspirador"])
+	for i in 300:
+		if h.aspirador.resta <= 0.0:
+			h.avancar(0.1)
+	var limpa := h.aspirador.alvo
+	h.partida.funcionarios.append("limpeza")
+	var f := Funcionario.new()
+	f.funcao = "limpeza"
+	f.hotel = h
+	h.add_child(f)
+	h.equipe.append(f)
+	h.avancar(0.1)
+	_confere(f.alvo != null and f.alvo != limpa, "o auxiliar vai a outra sujeira")
+	h.concluir_cuidado("limpar", limpa, h.jogador)
+	h.avancar(0.1)
+	_confere(h.aspirador.alvo == null and h.aspirador.resta == 0.0, "se alguém limpa antes, o aspirador larga")
+	h.preparar()
+	_confere(h.aspirador.position == Mapa.BASE_ASPIRADOR, "o dia seguinte começa com o aspirador na base")
+	h.free()
+
+	# Com tudo comprado, ele alcança a sujeira em qualquer canto em que um pet anda.
+	h = _hotel()
+	h.partida.usar_codigo(Regras.CODIGO)
+	_abrir(h, [])
+	var pontos: Array[Vector3] = []
+	for i in h.partida.espacos:
+		pontos.append(Mapa.ponto_do_espaco(i, Vector3(0, 0, -1.1)))
+		pontos.append(Mapa.centro_espaco(i) + Vector3(1, 0, 3.0))
+	for area in Mapa.AREAS:
+		for x in [area.position.x, area.get_center().x, area.end.x]:
+			for z in [area.position.y, area.get_center().y, area.end.y]:
+				pontos.append(Vector3(x, 0, z))
+	pontos.append_array([Vector3(9.0, 0, 6.9), Mapa.PORTA, Vector3(-11.6, 0, 3), Vector3(-11, 0, -2), Vector3(17, 0, -3), Vector3(20.8, 0, -6), Vector3(0, 0, 4)])
+	for ponto in pontos:
+		var s := Node3D.new()
+		s.position = h.mapa.corrigir(ponto, 0.3)
+		h.add_child(s)
+		h.sujeiras.append(s)
+		var tempo := 0.0
+		while not h.sujeiras.is_empty() and tempo < 60.0:
+			h._passo(1.0 / 30.0)
+			h.relogio = 0.0
+			tempo += 1.0 / 30.0
+		_confere(h.sujeiras.is_empty(), "o aspirador chega a %s (parou em %s)" % [ponto, h.aspirador.position])
+		h.sujeiras.clear()
+	for ponto: Vector3 in [Vector3(11, 0, 6.6), Vector3(0.8, 0, 6), Vector3(-2.7, 0, 5.5), Vector3(18, 0, 3), Vector3(-20, 0, -5)]:
+		h.aspirador.position = h.mapa.corrigir(ponto, 0.3)
+		for i in 1000:
+			h._passo(1.0 / 30.0)
+			h.relogio = 0.0
+		_confere(h.aspirador.position.distance_to(Mapa.BASE_ASPIRADOR) < 0.1, "o aspirador volta à base de %s (parou em %s)" % [ponto, h.aspirador.position])
+	h.free()
+	await process_frame
+
+
+## Um cão no espaço 0, com o banheiro sujo e uma sujeira no chão da recepção.
+func _com_sujeira(itens: Array) -> Hotel:
+	var h := _hotel()
+	h.partida.itens.assign(itens)
+	var hospede := _hospede("cao")
+	hospede.pedidos.clear()
+	_abrir(h, [hospede])
+	h._usar_banheiro(h.pets[0])
+	h._sujar(h.pets[0])
+	h.sujeiras[1].position = Vector3(-8, 0, 2)
+	return h
 
 
 func _brincalhao(especie: String) -> Dictionary:

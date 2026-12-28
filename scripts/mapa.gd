@@ -53,6 +53,9 @@ const ENTRADA_AREA: Array[Vector3] = [Vector3(5.25, 0, 3.75), Vector3(15.7, 0, 3
 const CARRINHO := Vector3(9.0, 0.3, 6.2)
 const GIRO_CARRINHO := 1.2
 const ASSENTO := Vector3(0, 0.26, -0.2)
+## A base do aspirador robô, encostada na meia-parede do banho, e para onde ele fica virado nela.
+const BASE_ASPIRADOR := Vector3(-3.75, 0, 5.2)
+const GIRO_BASE := -PI / 2.0
 const BANHEIRA := Vector3(-1, 0, 5.2)
 const PONTO_BANHO := Vector3(-1, 0, 3.8)
 ## A clínica ocupa o vão entre o banho e a área comum, depois de comprada.
@@ -87,6 +90,8 @@ const MEIAS_PAREDES: Array[Rect2] = [
 	Rect2(-3.3, 4.6, 0.2, 2.4), Rect2(1.1, 4.6, 0.2, 2.4), Rect2(3.6, 4.2, 0.2, 2.8),
 ]
 const PAREDE_AREA := 3.7
+## Por onde o aspirador contorna as meias-paredes, em z.
+const PONTA := 3.7
 const MANHA := Color("ffe2b0")
 const MEIO_DIA := Color("fff1d6")
 const TARDE := Color("ffc598")
@@ -248,6 +253,16 @@ static func desvio(de: Vector3, para: Vector3) -> Vector3:
 	return _em_volta_da_mesa(de, mira)
 
 
+## O aspirador para bem perto das meias-paredes do banho e da clínica: se uma delas está
+## no caminho, ele passa pela ponta. Devolve o próximo ponto a mirar.
+static func pela_ponta(de: Vector3, para: Vector3) -> Vector3:
+	for parede in MEIAS_PAREDES:
+		var x := parede.get_center().x
+		if (de.x < x) != (para.x < x) and lerpf(de.z, para.z, (x - de.x) / (para.x - de.x)) > PONTA + 0.2:
+			return Vector3(de.x if de.z > PONTA + 0.1 else para.x, 0, PONTA)
+	return para
+
+
 ## A mesa de castração encosta na parede: quem passaria por cima dela dá a volta pelo lado de dentro.
 static func _em_volta_da_mesa(de: Vector3, para: Vector3) -> Vector3:
 	var z := MESA_CASTRACAO.z
@@ -292,7 +307,7 @@ func _obstaculos() -> Array[Rect2]:
 	if _tem_castracao:
 		lista.append(Rect2(-12, MESA_CASTRACAO.z - 0.7, 1.0, 1.4))
 	if _tem_carrinho:
-		lista.append(Rect2(CARRINHO.x - 0.8, 5.85, 1.6, 0.8))
+		lista.append(Rect2(CARRINHO.x - 0.8, 5.85, 1.6, 1.15))  # Até a parede: atrás não cabe ninguém.
 	if _tem_terreno:
 		var vao := PASSAGEM_LESTE - VAO_LESTE / 2.0
 		lista.append(Rect2(12.0, -7, 0.3, vao + 7.0))
@@ -371,7 +386,7 @@ func atualizar(partida: Partida) -> void:
 
 
 ## O que muda nos espaços ao longo do dia: portões, ração nos potes e o banheiro de cada hóspede.
-func arrumar_espacos(pets: Array[Pet], pessoas: Array[Pessoa], dt: float) -> void:
+func arrumar_espacos(pets: Array[Pet], outros: Array[Node3D], dt: float) -> void:
 	if _tem_fazenda:
 		fazenda.mover(dt)
 	var volta := 0.0
@@ -381,7 +396,7 @@ func arrumar_espacos(pets: Array[Pet], pessoas: Array[Pessoa], dt: float) -> voi
 	_carro.transform = balanco_do_carrinho(volta)
 	var andando: Array[Node3D] = []
 	andando.append_array(pets)
-	andando.append_array(pessoas)
+	andando.append_array(outros)
 	for i in _espacos:
 		var x := centro_espaco(i).x
 		var alguem := andando.any(func(n: Node3D) -> bool:
@@ -1032,6 +1047,13 @@ func _montar_itens() -> void:
 	var musica := _item("musica")
 	for x in [4.6, 11.4]:
 		Formas.modelo(musica, "moveis/speaker", Vector3(x, 0, 0.6), 2.0)
+
+	# A base do aspirador. O robô anda por conta própria, em aspirador.gd.
+	var base := _item("aspirador")
+	base.position = BASE_ASPIRADOR
+	Formas.caixa(base, Vector3(0.8, 0.04, 0.8), Vector3(0, 0.02, 0), Color("4a4038"))
+	Formas.caixa(base, Vector3(0.12, 0.5, 0.6), Vector3(0.37, 0.25, 0), CREME)
+	Formas.caixa(base, Vector3(0.14, 0.08, 0.3), Vector3(0.36, 0.38, 0), Color("4aa79a"))
 
 	_montar_carrinho()
 	_montar_clinica()
