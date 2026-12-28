@@ -164,16 +164,27 @@ func avancar(delta: float) -> void:
 
 # --- Fases ---
 
-func novo_jogo() -> void:
-	partida = Partida.nova()
+func novo_jogo(n := 1) -> void:
+	partida = Partida.nova(n)
 	preparar()
 
 
-func continuar_jogo() -> void:
-	var salva := Partida.carregar()
-	if salva != null:
-		partida = salva
+func continuar_jogo(n: int) -> void:
+	var salva := Partida.carregar_jogo(n)
+	partida = salva if salva != null else Partida.nova(n)
 	preparar()
+
+
+## Da preparação, volta ao título para escolher outro jogo. As compras da manhã ficam salvas,
+## e a aposta do desafio, que não é gravada, é devolvida. Sem conseguir salvar, não sai.
+func trocar_de_jogo() -> void:
+	partida.desistir_do_desafio()
+	if not partida.salvar():
+		aviso.emit("Não foi possível salvar o jogo")
+		fase_mudou.emit()
+		return
+	_limpar_dia()
+	_mudar_fase(Fase.TITULO)
 
 
 func preparar() -> void:

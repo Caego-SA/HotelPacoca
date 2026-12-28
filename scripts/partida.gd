@@ -2,7 +2,11 @@ class_name Partida
 extends RefCounted
 ## O que o jogador possui, as compras e o salvamento.
 
-const ARQUIVO := "user://partida.json"
+## Quantos jogos salvos cabem, numerados a partir de 1.
+const JOGOS := 4
+
+## Em qual dos jogos salvos esta partida é gravada. Não vai para o arquivo: o nome dele já diz.
+var jogo := 1
 
 var semente := 0
 var dia := 1
@@ -29,8 +33,9 @@ var tudo_liberado := false
 var desafio_aceito := false
 
 
-static func nova() -> Partida:
+static func nova(no_jogo := 1) -> Partida:
 	var p := Partida.new()
+	p.jogo = no_jogo
 	p.semente = randi()
 	p.completar_objetivos()
 	return p
@@ -374,7 +379,31 @@ static func de_dados(d: Dictionary) -> Partida:
 	return p
 
 
-func salvar(arquivo := ARQUIVO) -> bool:
+## O jogo 1 usa o arquivo de quando só havia um, para quem já jogava continuar de onde parou.
+static func arquivo_do_jogo(n: int) -> String:
+	return "user://partida.json" if n == 1 else "user://partida_%d.json" % n
+
+
+static func carregar_jogo(n: int) -> Partida:
+	var p := carregar(arquivo_do_jogo(n))
+	if p != null:
+		p.jogo = n
+	return p
+
+
+## O jogo gravado por último, ou o primeiro se não houver nenhum.
+static func ultimo_jogo() -> int:
+	var ultimo := 1
+	var quando := 0
+	for n in range(1, JOGOS + 1):
+		var arquivo := arquivo_do_jogo(n)
+		if FileAccess.file_exists(arquivo) and FileAccess.get_modified_time(arquivo) > quando:
+			ultimo = n
+			quando = FileAccess.get_modified_time(arquivo)
+	return ultimo
+
+
+func salvar(arquivo := arquivo_do_jogo(jogo)) -> bool:
 	var f := FileAccess.open(arquivo, FileAccess.WRITE)
 	if f == null:
 		return false
@@ -384,7 +413,7 @@ func salvar(arquivo := ARQUIVO) -> bool:
 
 
 ## Lê também a versão 1, de antes dos níveis: tudo o que foi comprado continua valendo.
-static func carregar(arquivo := ARQUIVO) -> Partida:
+static func carregar(arquivo: String) -> Partida:
 	if not FileAccess.file_exists(arquivo):
 		return null
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(arquivo))
