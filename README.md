@@ -16,7 +16,12 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 | R | Dar um petisco, depois de liberado |
 | F | Encerrar o dia, quando tudo estiver pronto |
 | Esc ou P | Pausar |
+| 1, 2 e 3 | Ar do hotel: esfriar, desligar e aquecer |
 | M | Ligar ou desligar o som |
+
+## Temperatura
+
+O hotel esquenta ou esfria aos poucos, conforme o tempo lá fora, e os pets ficam bem entre 19 e 25 °C. Fora disso, a satisfação de todos cai, mais depressa quanto mais longe. O jogador controla o ar pelas teclas 1, 2 e 3 ou pelos botões no canto da tela. O ar é forte: esquecido ligado, ele passa do ponto. A preparação do dia mostra a previsão. No parque, ao ar livre, a temperatura do hotel não conta. Cada dia começa agradável, com o ar desligado.
 
 ## Noites e estadias longas
 

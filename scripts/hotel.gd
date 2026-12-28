@@ -17,6 +17,10 @@ var fase := Fase.TITULO
 var pausado := false
 var partida: Partida
 var relogio := 0.0
+## Quantos graus faz dentro do hotel, e o ar: -1 esfria, 0 está desligado e 1 aquece.
+## Cada dia começa agradável e com o ar desligado, então nada disso vai para o jogo salvo.
+var temperatura := Regras.TEMPERATURA_INICIAL
+var ar := 0
 var pets: Array[Pet] = []
 var sujeiras: Array[Node3D] = []
 var equipe: Array[Funcionario] = []
@@ -86,6 +90,7 @@ func _registrar_teclas() -> void:
 		"esquerda": [KEY_A, KEY_LEFT], "direita": [KEY_D, KEY_RIGHT],
 		"cima": [KEY_W, KEY_UP], "baixo": [KEY_S, KEY_DOWN],
 		"cuidar": [KEY_E, KEY_SPACE], "guiar": [KEY_Q], "petisco": [KEY_R], "som": [KEY_M], "encerrar": [KEY_F], "pausar": [KEY_ESCAPE, KEY_P],
+		"esfriar": [KEY_1, KEY_KP_1], "desligar_ar": [KEY_2, KEY_KP_2], "aquecer": [KEY_3, KEY_KP_3],
 	}
 	for acao in teclas:
 		if InputMap.has_action(acao):
@@ -115,6 +120,12 @@ func _unhandled_input(evento: InputEvent) -> void:
 		jogador.apertar_guia()
 	elif evento.is_action_pressed("petisco"):
 		jogador.apertar_petisco()
+	elif evento.is_action_pressed("esfriar"):
+		ligar_ar(-1)
+	elif evento.is_action_pressed("desligar_ar"):
+		ligar_ar(0)
+	elif evento.is_action_pressed("aquecer"):
+		ligar_ar(1)
 	elif evento.is_action_pressed("encerrar") and pode_encerrar():
 		encerrar_dia()
 
@@ -357,6 +368,9 @@ func abrir_hotel() -> void:
 	_renovar_fazenda()
 	mapa.atualizar(partida)
 	relogio = 0.0
+	temperatura = Regras.TEMPERATURA_INICIAL
+	ar = 0
+	mapa.mostrar_ar(ar)
 	_cumpridos.clear()
 	_niveis.clear()
 	_servicos.clear()
@@ -532,6 +546,8 @@ func _limpar_dia() -> void:
 	for s in sujeiras:
 		s.queue_free()
 	aspirador.recolher()
+	ar = 0
+	mapa.mostrar_ar(ar)
 	efeitos.limpar()
 	for f in equipe:
 		f.queue_free()
@@ -546,6 +562,7 @@ func _passo(dt: float) -> void:
 	relogio += dt
 	while not _chegadas.is_empty() and relogio >= 1.0 + _intervalo * (_total_chegadas - _chegadas.size()):
 		_receber(_chegadas.pop_front())
+	_mudar_temperatura(dt)
 	jogador.passo(dt)
 	efeitos.passo(dt)
 	for f in equipe:
@@ -598,8 +615,41 @@ func _receber(hospede: Dictionary) -> void:
 	avisar("%s%s %s" % [hospede.nome, " (VIP)" if hospede.vip else "", chegou])
 
 
+func temperatura_fora() -> float:
+	return Regras.temperatura_fora(partida.semente, partida.dia, relogio / Regras.DURACAO_DIA)
+
+
+func ligar_ar(modo: int) -> void:
+	if fase != Fase.DIA or modo == ar:
+		return
+	ar = modo
+	som.tocar("clique")
+	mapa.mostrar_ar(ar)
+
+
+## Avisa na hora em que o hotel deixa de estar agradável, e diz o que apertar.
+func _mudar_temperatura(dt: float) -> void:
+	var antes := Regras.graus_de_incomodo(temperatura)
+	temperatura = Regras.temperatura_dentro(temperatura, temperatura_fora(), ar, dt)
+	var agora := Regras.graus_de_incomodo(temperatura)
+	if antes != 0.0 or agora == 0.0:
+		return
+	som.tocar("sino")
+	if agora > 0.0:
+		avisar("Os pets estão com calor: aperte %s" % ("2 para desligar o ar" if ar == 1 else "1 para esfriar"))
+	else:
+		avisar("Os pets estão com frio: aperte %s" % ("2 para desligar o ar" if ar == -1 else "3 para aquecer"))
+
+
+## Graus que incomodam este pet. O parque é ao ar livre, e lá a temperatura do hotel não conta.
+func incomodo_da_temperatura(p: Pet) -> float:
+	return 0.0 if p.lugar == Pet.Lugar.AREA and p.area == 1 else Regras.graus_de_incomodo(temperatura)
+
+
 func _incomodos(p: Pet) -> float:
 	var perda := 0.0
+	if incomodo_da_temperatura(p) != 0.0:
+		perda += Regras.perda_temperatura(temperatura)
 	for s in sujeiras:
 		# No banheiro, a sujeira só incomoda o dono do espaço.
 		var incomoda: bool = p.lugar == Pet.Lugar.ESPACO and p.espaco == s.get_meta("banheiro") if s.has_meta("banheiro") \
