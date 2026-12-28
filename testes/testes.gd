@@ -109,6 +109,8 @@ func _testar_jogos_salvos() -> void:
 	h.partida.moedas = 9000
 	h.partida.funcionarios.clear()
 	h.partida.dia = 30
+	h.partida.semente = 7
+	h.partida.espacos = 8  # Um dos desafios só vale com 5 pets ou mais.
 	_confere(h.partida.aceitar_desafio() and h.partida.moedas < 9000, "o desafio cobra a aposta")
 	h.trocar_de_jogo()
 	_confere(Partida.carregar_jogo(3).moedas == 9000, "trocar de jogo devolve a aposta")
