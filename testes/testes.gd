@@ -14,6 +14,7 @@ func _rodar() -> void:
 	_testar_personagens()
 	_testar_partida()
 	_testar_progresso()
+	await _testar_jogos_salvos()
 	await _testar_codigo()
 	await _testar_consequencias()
 	await _testar_funcionarios()
@@ -69,6 +70,57 @@ func _testar_progresso() -> void:
 	f.close()
 	var q := Partida.carregar("user://antiga.json")
 	_confere(q.dia == 6 and q.moedas == 321 and q.itens == ["banheira"] and q.funcionarios == ["monitor"] and q.espacos == 5 and q.objetivos.size() == 3, "jogo salvo na versão anterior continua valendo")
+
+
+func _testar_jogos_salvos() -> void:
+	var pasta := DirAccess.open("user://")
+	var guardados := {}
+	for n in range(1, Partida.JOGOS + 1):
+		var arquivo := Partida.arquivo_do_jogo(n)
+		if FileAccess.file_exists(arquivo):
+			# Quem roda os testes no próprio computador não perde os jogos salvos.
+			guardados[arquivo] = FileAccess.get_file_as_string(arquivo)
+			pasta.remove(arquivo.get_file())
+	_confere(Partida.ultimo_jogo() == 1 and Partida.carregar_jogo(1) == null, "sem jogo salvo, começa pelo primeiro")
+
+	# O jogo de quem já jogava quando só havia um lugar para salvar.
+	var antigo := FileAccess.open("user://partida.json", FileAccess.WRITE)
+	antigo.store_string(JSON.stringify({"versao": 2, "semente": 9, "dia": 12, "moedas": 777, "estoque": {"racao": 3},
+		"espacos": 5, "divisorias": [], "comedouros": [], "itens": [], "funcionarios": [], "nivel": 4, "reputacao": 1}))
+	antigo.close()
+	_confere(Partida.carregar_jogo(1).dia == 12 and Partida.carregar_jogo(1).moedas == 777, "o jogo salvo antigo vira o jogo 1")
+
+	var h := _hotel()
+	for n in range(2, Partida.JOGOS + 1):
+		h.novo_jogo(n)
+		h.partida.moedas = n * 1000
+		h.trocar_de_jogo()
+		_confere(h.fase == Hotel.Fase.TITULO and h.pets.is_empty(), "trocar de jogo volta ao título")
+	for n in range(2, Partida.JOGOS + 1):
+		_confere(Partida.carregar_jogo(n).moedas == n * 1000, "o jogo %d guarda o próprio progresso" % n)
+	_confere(Partida.carregar_jogo(1).moedas == 777, "os jogos novos não mexem no jogo 1")
+
+	h.continuar_jogo(3)
+	h.partida.moedas = 5
+	h.amanhecer()
+	_confere(Partida.carregar_jogo(3).moedas == 5 and Partida.carregar_jogo(2).moedas == 2000 and Partida.carregar_jogo(4).moedas == 4000, "continuar grava só no jogo escolhido")
+
+	h.partida.nivel = Regras.NIVEL_FINAL
+	h.partida.moedas = 9000
+	h.partida.funcionarios.clear()
+	h.partida.dia = 30
+	_confere(h.partida.aceitar_desafio() and h.partida.moedas < 9000, "o desafio cobra a aposta")
+	h.trocar_de_jogo()
+	_confere(Partida.carregar_jogo(3).moedas == 9000, "trocar de jogo devolve a aposta")
+	h.free()
+	await process_frame
+
+	for n in range(1, Partida.JOGOS + 1):
+		pasta.remove(Partida.arquivo_do_jogo(n).get_file())
+	for arquivo in guardados:
+		var f := FileAccess.open(arquivo, FileAccess.WRITE)
+		f.store_string(guardados[arquivo])
+		f.close()
 
 
 func _confere(certo: bool, texto: String) -> void:
@@ -370,7 +422,7 @@ func _testar_chamados() -> void:
 		_confere(h.fase == Hotel.Fase.PREPARAR and h.abertos.is_empty() and vistos.size() == Regras.CHAMADOS.size(), "todos os chamados aparecem, e a noite acaba (%s)" % [vistos.keys()])
 		if atender:
 			_confere(h.atendidos == 7 and h.partida.moedas == moedas + 2 * Regras.MOEDAS_CHAMADO and h.partida.hospedados[0].satisfacao == 100, "atender rende moedas e satisfação")
-			_confere(Partida.carregar().moedas == h.partida.moedas and h.pets[0].satisfacao == 100.0, "o que a noite rendeu é salvo")
+			_confere(Partida.carregar_jogo(1).moedas == h.partida.moedas and h.pets[0].satisfacao == 100.0, "o que a noite rendeu é salvo")
 		else:
 			_confere(h.partida.moedas == moedas and h.partida.hospedados[0].satisfacao == 65, "ignorar os chamados não custa nada")
 		h.free()

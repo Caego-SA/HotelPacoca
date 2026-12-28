@@ -384,30 +384,61 @@ func _trocar_tela() -> void:
 
 
 func _tela_titulo() -> void:
-	var v := _janela(620)
+	var v := _janela(1080)
 	_rotulo(v, "Hotel Paçoca", 52, DESTAQUE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_rotulo(v, "Cuide dos hóspedes, mantenha a paz\ne faça o hotel crescer.", 20).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_ajuda(v)
-	_botoes_som(v)
-	var salva := Partida.carregar()
+	_rotulo(v, "Cuide dos hóspedes, mantenha a paz e faça o hotel crescer.", 20).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var meio := _linha(v, 24)
+	_ajuda(_esticar(_coluna(meio)))
+	_botoes_som(_coluna(meio))
+	var jogos := _linha(v, 12)
+	var ultimo := Partida.ultimo_jogo()
+	for n in range(1, Partida.JOGOS + 1):
+		_cartao_do_jogo(jogos, n, n == ultimo)
+
+
+## Um dos jogos salvos. O último jogado fica em destaque, pronto para o Enter.
+func _cartao_do_jogo(pai: Control, n: int, destaque: bool) -> void:
+	var cartao := PanelContainer.new()
+	cartao.add_theme_stylebox_override("panel", _caixa(Color("f6e3bd"), 12))
+	# Todos com a mesma largura, seja qual for o texto.
+	cartao.custom_minimum_size.x = 249
+	_esticar(cartao)
+	pai.add_child(cartao)
+	var v := _coluna(cartao, 6)
+	var alto := _linha(v)
+	_esticar(_rotulo(alto, "Jogo %d" % n, 20, DESTAQUE))
+	var salva := Partida.carregar_jogo(n)
 	var b: Button
 	if salva != null:
-		b = _botao(v, "Continuar no dia %d" % salva.dia, hotel.continuar_jogo)
-		_botao(v, "Começar um novo jogo", _confirmar_novo)
+		_rotulo(v, "Dia %d, hotel nível %d" % [salva.dia, salva.nivel], 16)
+		_esticar_altura(v)
+		_rotulo(alto, "%s moedas" % Regras.com_pontos(salva.moedas), 15, SUAVE)
+		b = _botao(v, "Continuar", hotel.continuar_jogo.bind(n))
+		_botao(v, "Recomeçar", _confirmar_novo.bind(n, salva.dia))
 	else:
-		b = _botao(v, "Começar", hotel.novo_jogo)
-	_principal(b)
-	b.grab_focus.call_deferred()
+		_rotulo(v, "Vazio", 16, SUAVE)
+		_esticar_altura(v)
+		b = _botao(v, "Começar", hotel.novo_jogo.bind(n))
+	if destaque:
+		_principal(b)
+		b.grab_focus.call_deferred()
 
 
-func _confirmar_novo() -> void:
+## Um vão que empurra para baixo o que vem depois dele.
+func _esticar_altura(pai: Control) -> void:
+	var vao := Control.new()
+	vao.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pai.add_child(vao)
+
+
+func _confirmar_novo(n: int, dia: int) -> void:
 	_tela.queue_free()
 	var v := _janela(480)
 	_rotulo(v, "Começar do zero?", 28)
-	_rotulo(v, "O jogo salvo será substituído quando\no primeiro dia terminar.")
+	_rotulo(v, "O jogo %d, que está no dia %d, será substituído.\nOs outros jogos não mudam." % [n, dia])
 	var h := _linha(v)
 	_botao(h, "Voltar", _trocar_tela).grab_focus.call_deferred()
-	_botao(h, "Começar do zero", hotel.novo_jogo)
+	_botao(h, "Começar do zero", hotel.novo_jogo.bind(n))
 
 
 func _ajuda(pai: Control) -> void:
@@ -468,10 +499,11 @@ func _comprar(compra: Callable) -> void:
 func _tela_preparar() -> void:
 	var j := hotel.partida
 	var v := _janela(1180)
-	var topo := _linha(v, 24)
+	var topo := _linha(v, 16)
 	_esticar(_rotulo(topo, "Dia %d: preparar o hotel" % j.dia, 30))
 	_botao(topo, "Álbum de hóspedes: %d de %d" % [j.clientes.size(), Regras.nomes_do_album(j.itens).size()], _abrir_album)
 	_botao(topo, "Código", _abrir_codigo)
+	_botao(topo, "Trocar de jogo", hotel.trocar_de_jogo)
 	_rotulo(topo, "%s moedas" % Regras.com_pontos(j.moedas), 30, DESTAQUE)
 	var hoje: Dictionary = Regras.EVENTOS[j.evento()]
 	var faixa := PanelContainer.new()

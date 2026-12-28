@@ -17,7 +17,7 @@ func _init(do_hotel: Hotel) -> void:
 
 
 func _ready() -> void:
-	var salva := Partida.carregar()
+	var salva := Partida.carregar_jogo(1)
 	print("ROBO jogo salvo: %s" % ("nenhum" if salva == null else "dia %d, %d moedas" % [salva.dia, salva.moedas]))
 
 

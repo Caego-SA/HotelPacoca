@@ -22,6 +22,10 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 
 Do dia 2 em diante, alguns pets, de qualquer espécie, ficam de 2 a 4 dias. Eles pagam uma diária por dia, dormem no próprio espaço e acordam com novos pedidos, sem passar pela recepção. Entre um dia e o seguinte, o hotel escurece por 1 minuto. A ronda com a lanterna anda sozinha até o jogador assumir os passos. Alguns pets acordam com pesadelo, sede ou frio, e a casa também chama, pelo telefone ou pela torneira: atender com E deixa o pet mais satisfeito ao amanhecer ou rende moedas, e deixar passar não custa nada. O botão "Pular para a manhã" adianta o amanhecer. O jogo é salvo no fim do dia e de novo ao amanhecer.
 
+## Jogos salvos
+
+Cabem 4 jogos salvos, cada um com seu hotel. A tela de título mostra o dia, o nível e as moedas de cada um. "Recomeçar" substitui só aquele jogo. Na preparação do dia, "Trocar de jogo" salva e volta à tela de título.
+
 ## Expansão
 
 O prédio tem lugar para 8 espaços. Com todos abertos, a partir do nível 7, a **ala das caminhas** abre uma passagem na parede oeste e dá lugar a mais 4 espaços, comprados um a um. Com a casa cheia, 12 pets passam o dia e até 6 dormem no hotel.
