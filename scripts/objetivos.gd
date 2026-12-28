@@ -59,7 +59,7 @@ static func sortear(partida: Partida, evitar: Array) -> Dictionary:
 
 
 static func criar(tipo: String, partida: Partida) -> Dictionary:
-	var nivel := partida.nivel
+	var nivel := mini(partida.nivel, Regras.NIVEL_OBJETIVOS)
 	var meta := 1
 	match tipo:
 		"refeicoes": meta = 4 + nivel * 2

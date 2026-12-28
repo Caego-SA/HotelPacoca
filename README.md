@@ -39,6 +39,10 @@ O viveiro (nível 6) e a toca (nível 9) são compras que trazem espécies novas
 
 O hotel continua a crescer até o nível 20. A clínica veterinária (nível 11) traz as vacinas e, com novas compras, pets doentes, emergências com tempo contado e um veterinário para contratar. Um pet doente contamina, na área comum, quem não está com a vacina em dia. A sala de castração (nível 14), que não depende da clínica, fica ao lado da recepção. A castração é feita uma vez em cada cão ou gato: ele descansa com o colar de proteção, sem banho nem brincadeira, e depois suja menos e, se for territorial, deixa de se estranhar com os da mesma espécie. A partir do nível 12, cada dia oferece um desafio com aposta e prêmio.
 
+## Código
+
+Na tela de preparação do dia, o botão "Código" abre um campo para digitar. O código `hotel` leva o hotel ao nível 100 e libera de graça as melhorias, as salas, os espaços e os enfeites. As moedas, o dia e o álbum não mudam.
+
 ## Desenvolvimento
 
 Abra a pasta no Godot 4.8 e aperte F5. Para rodar os testes:
