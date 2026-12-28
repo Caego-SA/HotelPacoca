@@ -91,6 +91,8 @@ func _livre(n: Node3D) -> bool:
 	for f in hotel.equipe:
 		if f != self and f.alvo == n:
 			return false
+	if hotel.aspirador.limpando(n):
+		return false
 	return not (n is Pet) or n.guia == null
 
 

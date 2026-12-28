@@ -40,6 +40,10 @@ A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem
 
 A partir do nível 6, a loja vende a máquina de carrinho (250 moedas), que fica na área comum. Quem chega para brincar com a máquina livre dá uma volta nela, um pet por vez, e cada volta rende 10 moedas na hora.
 
+## Aspirador robô
+
+A partir do nível 5, a loja vende o aspirador robô (350 moedas). Ele sai da base, ao lado do banho, limpa sozinho o xixi e o cocô do chão e do banheiro dos pets e volta. Não cobra salário nem ocupa vaga de funcionário, mas é mais lento que o auxiliar de limpeza.
+
 ## Pássaros e hamsters
 
 O viveiro (nível 6) e a toca (nível 9) são compras que trazem espécies novas. Pássaros e hamsters comem sementes, têm mobília e banheiro próprios no espaço em que ficam e convivem entre si, mas se estranham com cães e gatos. O hamster não precisa de banho e passeia dentro de uma bolinha.
@@ -79,6 +83,7 @@ Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no Git
 | `scripts/partida.gd` | O que o jogador possui, o nível, as compras e o salvamento |
 | `scripts/hotel.gd` | O andamento do dia e as regras dos cuidados |
 | `scripts/pet.gd`, `jogador.gd`, `funcionario.gd` | Os personagens |
+| `scripts/aspirador.gd` | O aspirador robô: o corpo, o caminho até a sujeira e a volta à base |
 | `scripts/mapa.gd` | O cenário, os obstáculos e o lugar da cama, da comida e do banheiro em cada espaço |
 | `scripts/fazenda.gd` | A fazenda: os cercados, os animais e as colheitas |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |

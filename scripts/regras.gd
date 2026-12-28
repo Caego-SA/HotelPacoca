@@ -89,6 +89,9 @@ const FATOR_FUNCIONARIO := 1.6
 const VELOCIDADE_JOGADOR := 4.5
 const FATOR_TENIS := 1.25
 const VELOCIDADE_FUNCIONARIO := 3.0
+## O aspirador robô não cobra salário, mas é mais lento que o auxiliar de limpeza.
+const VELOCIDADE_ASPIRADOR := 1.8
+const FATOR_ASPIRADOR := 3.0
 
 ## Acontecimentos: do dia 2 em diante, cada ciclo passa por todos, em ordem sorteada.
 const EVENTOS := {
@@ -210,6 +213,7 @@ const ITENS := {
 	"tenis": {"nome": "Tênis confortável", "faz": "você anda 25% mais rápido", "preco": 100, "nivel": 3},
 	"banheira": {"nome": "Banheira melhor", "faz": "banho na metade do tempo", "preco": 150, "nivel": 4},
 	"caminhas": {"nome": "Caminhas macias", "faz": "nos espaços, a satisfação cai mais devagar", "preco": 180, "nivel": 5},
+	"aspirador": {"nome": "Aspirador robô", "faz": "limpa sozinho xixi e cocô, sem salário, mas devagar", "preco": 350, "nivel": 5},
 	"viveiro": {"nome": "Viveiro para pássaros", "faz": "chegam pássaros, com diária de 70 moedas", "preco": 300, "nivel": 6},
 	"carrinho": {"nome": "Máquina de carrinho", "faz": "na área comum, um pet por vez dá uma volta que rende 10 moedas", "preco": 250, "nivel": 6},
 	"tunel": {"nome": "Túnel de brincar", "faz": "brincadeira na metade do tempo", "preco": 200, "nivel": 7},

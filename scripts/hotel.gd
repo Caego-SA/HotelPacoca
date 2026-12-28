@@ -20,6 +20,7 @@ var relogio := 0.0
 var pets: Array[Pet] = []
 var sujeiras: Array[Node3D] = []
 var equipe: Array[Funcionario] = []
+var aspirador: Aspirador
 var resumo := {}
 var mapa: Mapa
 var som: Som
@@ -66,6 +67,9 @@ func _ready() -> void:
 	jogador.hotel = self
 	jogador.position = Vector3(-4, 0, 0)
 	add_child(jogador)
+	aspirador = Aspirador.new()
+	aspirador.hotel = self
+	add_child(aspirador)
 	camera = Camera3D.new()
 	camera.fov = 45
 	add_child(camera)
@@ -341,7 +345,7 @@ func _acomodar(hospedes: Array[Dictionary]) -> Array[Dictionary]:
 func _mover_hospedados(delta: float) -> void:
 	for p in pets:
 		p.mover(delta)
-	mapa.arrumar_espacos(pets, [jogador] as Array[Pessoa], delta)
+	mapa.arrumar_espacos(pets, [jogador] as Array[Node3D], delta)
 
 
 func _renovar_fazenda() -> void:
@@ -527,6 +531,7 @@ func _limpar_dia() -> void:
 		p.queue_free()
 	for s in sujeiras:
 		s.queue_free()
+	aspirador.recolher()
 	efeitos.limpar()
 	for f in equipe:
 		f.queue_free()
@@ -545,6 +550,7 @@ func _passo(dt: float) -> void:
 	efeitos.passo(dt)
 	for f in equipe:
 		f.passo(dt)
+	aspirador.passo(dt)
 	for p in pets:
 		p.conforto = 0.6 if "caminhas" in partida.itens and p.lugar == Pet.Lugar.ESPACO else 1.0
 		p.passar_tempo(dt, _incomodos(p))
@@ -565,9 +571,9 @@ func _passo(dt: float) -> void:
 	if partida.desafio_aceito and not _desafio_perdido and desafio_perdido():
 		_desafio_perdido = true
 		avisar("O desafio de hoje foi perdido")
-	var pessoas: Array[Pessoa] = [jogador]
-	pessoas.append_array(equipe)
-	mapa.arrumar_espacos(pets, pessoas, dt)
+	var outros: Array[Node3D] = [jogador, aspirador]
+	outros.append_array(equipe)
+	mapa.arrumar_espacos(pets, outros, dt)
 	som.agua(pets.any(func(p: Pet) -> bool: return p.tomando_banho))
 	if relogio >= Regras.DURACAO_DIA:
 		encerrar_dia()
