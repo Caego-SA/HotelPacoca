@@ -29,6 +29,9 @@ var exposicao := 0.0
 var vacinado_hoje := false
 var castrado_hoje := false
 var brincando := 0.0
+## Se a brincadeira é na máquina de carrinho, e se já chegou ao assento.
+var no_carrinho := false
+var sentado := false
 ## Segundos restantes do aviso de conflito; 0 quando está em paz.
 var conflito := 0.0
 var rival: Pet = null
@@ -114,6 +117,11 @@ func castrar() -> void:
 	Personagens.por_colar(_corpo, hospede.especie)
 
 
+func descer_do_carrinho() -> void:
+	no_carrinho = false
+	sentado = false
+
+
 func treinando() -> bool:
 	return treino >= 0.0
 
@@ -170,7 +178,7 @@ func aceita_carinho() -> bool:
 
 
 func vai_sujar() -> bool:
-	if tomando_banho or na_mesa or treinando() or not afazeres.is_empty() or _sujeiras.is_empty() or tempo < _sujeiras[0]:
+	if tomando_banho or na_mesa or treinando() or no_carrinho or not afazeres.is_empty() or _sujeiras.is_empty() or tempo < _sujeiras[0]:
 		return false
 	_sujeiras.pop_front()
 	return true
@@ -236,7 +244,7 @@ func fechar_conta() -> Array[String]:
 func _altura(andando: bool) -> float:
 	match hospede.especie:
 		"passaro":
-			if tomando_banho or na_mesa:
+			if tomando_banho or na_mesa or sentado:
 				return 0.0
 			if lugar == Lugar.ESPACO and _canto() == "cama" and _chegou():
 				return Mapa.POLEIRO
@@ -252,7 +260,7 @@ func topo() -> float:
 
 
 func _rolar_bola(andou: Vector3) -> void:
-	_bola.visible = not na_mesa and not tomando_banho and (lugar != Lugar.ESPACO or position.z > Mapa.GRADE)
+	_bola.visible = not na_mesa and not tomando_banho and not sentado and (lugar != Lugar.ESPACO or position.z > Mapa.GRADE)
 	if andou.length() > 0.0001:
 		_bola.global_rotate(Vector3.UP.cross(andou).normalized(), andou.length() / RAIO_BOLA)
 
@@ -282,26 +290,44 @@ func mover(dt: float) -> void:
 			if ate.length() > 1.1:
 				position = position.move_toward(rival.position, dt * 2.0)
 			_virar(ate)
+		elif no_carrinho:
+			_andar_de_carrinho(dt)
 		else:
 			if position.distance_to(_destino) < 0.2 or Mapa.area_em(_destino) != area:
 				var a := Mapa.AREAS[area].grow(-0.8)
 				_destino = Vector3(randf_range(a.position.x, a.end.x), 0, randf_range(a.position.y, a.end.y))
 			position = position.move_toward(_destino, dt * (2.4 if brincando > 0.0 else 0.8))
+	if lugar == Lugar.AREA and not no_carrinho:
+		position.y = move_toward(position.y, 0.0, dt * 2.0)  # Quem desceu do carrinho volta ao chão.
 	var andou := position - antes
 	andou.y = 0
 	var andando := andou.length() > dt * 0.3
-	if andando and not tomando_banho and not na_mesa:
+	if andando and not tomando_banho and not na_mesa and not sentado:
 		_virar(andou)
 	elif lugar == Lugar.ESPACO:
 		_virar(Mapa.OLHAR[_canto()])  # Na cama, descansa de frente para a câmera.
 	# Nos saltos e na rampa, o corpo acompanha a subida e a descida.
 	var inclina := -atan2(position.y - antes.y, andou.length()) if treinando() and andando else 0.0
-	rotation.x = lerp_angle(rotation.x, inclina, 0.25)
+	if not sentado:
+		rotation.x = lerp_angle(rotation.x, inclina, 0.25)
 	if _bola != null:
 		_rolar_bola(andou)
 	_corpo.position.y = move_toward(_corpo.position.y, _altura(andando), dt * 2.5)
 	_resta_gesto -= dt
-	_escolher_animacao(andando)
+	_escolher_animacao(andando and not sentado)
+
+
+## Vai até a máquina, sobe no assento e balança junto com o carro.
+func _andar_de_carrinho(dt: float) -> void:
+	var carro := Mapa.balanco_do_carrinho(brincando)
+	var assento := carro * Mapa.ASSENTO
+	if not sentado:
+		var longe := Vector2(assento.x - position.x, assento.z - position.z).length() > 1.0
+		position = position.move_toward(Vector3(assento.x, 0.0 if longe else assento.y, assento.z), dt * 2.4)
+		sentado = position.distance_to(assento) < 0.1
+	if sentado:
+		position = assento
+		rotation = carro.basis.get_euler()
 
 
 func gesto(nome: String, duracao: float) -> void:

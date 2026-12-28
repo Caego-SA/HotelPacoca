@@ -32,6 +32,10 @@ A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem
 - **Parque dos pets (nível 12):** um segundo lugar para brincar, longe da área comum.
 - **Fazenda (nível 20, 3.000 moedas):** fica depois do parque, com vacas, ovelhas, porcos, galinhas e uma horta. Cada um dos cinco lugares dá uma colheita por dia, com E, e todas juntas rendem 300 moedas.
 
+## Máquina de carrinho
+
+A partir do nível 6, a loja vende a máquina de carrinho (250 moedas), que fica na área comum. Quem chega para brincar com a máquina livre dá uma volta nela, um pet por vez, e cada volta rende 10 moedas na hora.
+
 ## Pássaros e hamsters
 
 O viveiro (nível 6) e a toca (nível 9) são compras que trazem espécies novas. Pássaros e hamsters comem sementes, têm mobília e banheiro próprios no espaço em que ficam e convivem entre si, mas se estranham com cães e gatos. O hamster não precisa de banho e passeia dentro de uma bolinha.

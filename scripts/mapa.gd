@@ -48,6 +48,11 @@ const PERCURSO: Array[Vector3] = [
 ## Onde os pets brincam, e por onde se chega a cada lugar.
 const AREAS: Array[Rect2] = [AREA, Rect2(14.7, 0.7, 6.3, 5.9)]
 const ENTRADA_AREA: Array[Vector3] = [Vector3(5.25, 0, 3.75), Vector3(15.7, 0, 3.6)]
+## A máquina de carrinho, entre o túnel e a bola: o ponto em que o carro balança, para onde ele
+## aponta e onde o pet fica, a partir desse ponto.
+const CARRINHO := Vector3(9.0, 0.3, 6.2)
+const GIRO_CARRINHO := 1.2
+const ASSENTO := Vector3(0, 0.26, -0.2)
 const BANHEIRA := Vector3(-1, 0, 5.2)
 const PONTO_BANHO := Vector3(-1, 0, 3.8)
 ## A clínica ocupa o vão entre o banho e a área comum, depois de comprada.
@@ -120,6 +125,7 @@ var _tem_clinica := false
 static var _tem_castracao := false
 var _tem_terreno := false
 var _tem_ala := false
+var _tem_carrinho := false
 var _tem_escola := false
 var _tem_fazenda := false
 var fazenda: Fazenda
@@ -132,6 +138,8 @@ var _jardim_oeste: Node3D
 var _lotes := {}
 ## O banco que fica no lugar da sala de castração até ela ser comprada.
 var _banco: Node3D
+## A parte da máquina de carrinho que balança.
+var _carro: Node3D
 
 
 ## Os do prédio vão da esquerda para a direita; os da ala, da passagem para o fundo.
@@ -170,6 +178,12 @@ static func no_percurso(parte: float) -> Vector3:
 			return PERCURSO[i].lerp(PERCURSO[i + 1], falta / trecho)
 		falta -= trecho
 	return PERCURSO[-1]
+
+
+## Onde está o carro da máquina quando faltam `resta` segundos de volta. Parado, `resta` é 0.
+static func balanco_do_carrinho(resta: float) -> Transform3D:
+	var giro := Basis.from_euler(Vector3(0.13 * sin(resta * 5.0), GIRO_CARRINHO, 0))
+	return Transform3D(giro, CARRINHO + Vector3(0, 0.05 * absf(sin(resta * 2.5)), 0))
 
 
 static func vaga_recepcao(i: int) -> Vector3:
@@ -277,6 +291,8 @@ func _obstaculos() -> Array[Rect2]:
 		lista.append(Rect2(MESA.x - 0.75, MESA.z - 0.4, 1.5, 0.8))
 	if _tem_castracao:
 		lista.append(Rect2(-12, MESA_CASTRACAO.z - 0.7, 1.0, 1.4))
+	if _tem_carrinho:
+		lista.append(Rect2(CARRINHO.x - 0.8, 5.85, 1.6, 0.8))
 	if _tem_terreno:
 		var vao := PASSAGEM_LESTE - VAO_LESTE / 2.0
 		lista.append(Rect2(12.0, -7, 0.3, vao + 7.0))
@@ -328,6 +344,7 @@ func atualizar(partida: Partida) -> void:
 	_espacos = partida.espacos
 	_tem_clinica = "clinica" in partida.itens
 	_tem_castracao = "castracao" in partida.itens
+	_tem_carrinho = "carrinho" in partida.itens
 	_banco.visible = not _tem_castracao
 	_tem_terreno = "terreno" in partida.itens
 	_tem_escola = "adestramento" in partida.itens
@@ -357,6 +374,11 @@ func atualizar(partida: Partida) -> void:
 func arrumar_espacos(pets: Array[Pet], pessoas: Array[Pessoa], dt: float) -> void:
 	if _tem_fazenda:
 		fazenda.mover(dt)
+	var volta := 0.0
+	for p in pets:
+		if p.sentado:
+			volta = p.brincando
+	_carro.transform = balanco_do_carrinho(volta)
 	var andando: Array[Node3D] = []
 	andando.append_array(pets)
 	andando.append_array(pessoas)
@@ -548,6 +570,7 @@ func _ready() -> void:
 	for id: String in _enfeites:
 		variaveis.append(_enfeites[id])
 	variaveis.append(_banco)
+	variaveis.append(_carro)
 	variaveis.append(_festa)
 	variaveis.append(_jardim_leste)
 	variaveis.append(_beira_leste)
@@ -1010,6 +1033,7 @@ func _montar_itens() -> void:
 	for x in [4.6, 11.4]:
 		Formas.modelo(musica, "moveis/speaker", Vector3(x, 0, 0.6), 2.0)
 
+	_montar_carrinho()
 	_montar_clinica()
 	_montar_castracao()
 	_montar_terreno()
@@ -1037,6 +1061,43 @@ func _montar_itens() -> void:
 	Formas.animar(Personagens.pet(cao, "cao", 0), "idle")
 	for m: MeshInstance3D in cao.find_children("*", "MeshInstance3D", true, false):
 		m.material_override = Formas.material(ouro)
+
+
+## A máquina de moedas: a base fica parada, e o carro conversível balança com o pet dentro.
+func _montar_carrinho() -> void:
+	var vermelho := Color("e4572e")
+	var amarelo := Color("f2c14e")
+	var azul := Color("3f8fd2")
+	var escuro := Color("4a4038")
+	var maquina := _item("carrinho")
+	var base := Node3D.new()
+	base.position = Vector3(CARRINHO.x, 0, CARRINHO.z)
+	base.rotation.y = GIRO_CARRINHO
+	maquina.add_child(base)
+	Formas.caixa(base, Vector3(0.86, 0.14, 1.5), Vector3(0, 0.09, 0), azul)
+	Formas.caixa(base, Vector3(0.74, 0.05, 1.38), Vector3(0, 0.18, 0), amarelo)
+	Formas.cilindro(base, 0.16, 0.12, 0.2, Vector3(0, 0.26, 0), escuro)
+	# A caixa das moedas, atrás do carro.
+	Formas.caixa(base, Vector3(0.34, 0.95, 0.26), Vector3(0, 0.5, -0.92), azul)
+	Formas.caixa(base, Vector3(0.4, 0.08, 0.32), Vector3(0, 1.0, -0.92), amarelo)
+	Formas.esfera(base, 0.1, Vector3(0, 1.12, -0.92), Color("ffe08a"))
+
+	_carro = Node3D.new()
+	_carro.transform = balanco_do_carrinho(0.0)
+	maquina.add_child(_carro)
+	Formas.caixa(_carro, Vector3(0.7, 0.14, 1.36), Vector3(0, 0.18, 0), vermelho)
+	Formas.caixa(_carro, Vector3(0.7, 0.24, 0.3), Vector3(0, 0.34, 0.53), vermelho)
+	Formas.caixa(_carro, Vector3(0.7, 0.3, 0.14), Vector3(0, 0.38, -0.61), vermelho)
+	Formas.caixa(_carro, Vector3(0.18, 0.02, 0.3), Vector3(0, 0.47, 0.53), CREME)
+	Formas.caixa(_carro, Vector3(0.6, 0.18, 0.04), Vector3(0, 0.54, 0.42), Color("a8dcec"))
+	Formas.caixa(_carro, Vector3(0.76, 0.1, 0.08), Vector3(0, 0.2, 0.7), CREME)
+	for lado: float in [-1.0, 1.0]:
+		Formas.caixa(_carro, Vector3(0.07, 0.2, 0.96), Vector3(lado * 0.32, 0.32, -0.08), vermelho)
+		Formas.esfera(_carro, 0.08, Vector3(lado * 0.22, 0.36, 0.68), Color("ffe08a"))
+		for z: float in [-0.42, 0.42]:
+			for roda: Array in [[0.2, 0.12, escuro], [0.1, 0.14, amarelo]]:
+				var r := Formas.cilindro(_carro, roda[0], roda[0], roda[1], Vector3(lado * 0.38, 0.17, z), roda[2])
+				r.rotation_degrees.z = 90
 
 
 ## A mesa junto da parede, com a luminária, e o carrinho com os instrumentos e os colares de proteção.
