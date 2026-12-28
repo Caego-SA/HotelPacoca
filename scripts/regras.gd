@@ -234,6 +234,11 @@ const NIVEL_FINAL := 20
 const NIVEL_AVANCADO := 10
 ## Depois do último desbloqueio, cada nível novo dá este prêmio.
 const PREMIO_NIVEL := 100
+## Daqui em diante, as metas e os prêmios dos objetivos param de crescer: no nível 100, seriam 204 refeições.
+const NIVEL_OBJETIVOS := 30
+## O código que libera de graça tudo o que se compra uma vez só e leva o hotel a este nível.
+const CODIGO := "hotel"
+const NIVEL_CODIGO := 100
 const REPUTACAO_CONTENTE := 2
 const REPUTACAO_SATISFEITO := 1
 

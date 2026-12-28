@@ -89,6 +89,11 @@ func _tema() -> Theme:
 	for estado in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		t.set_color(estado, "Button", TINTA)
 	t.set_color("font_disabled_color", "Button", Color("a8967f"))
+	t.set_stylebox("normal", "LineEdit", _caixa(Color("f6e3bd"), 10, 8))
+	t.set_stylebox("focus", "LineEdit", foco)
+	t.set_color("font_color", "LineEdit", TINTA)
+	t.set_color("caret_color", "LineEdit", DESTAQUE)
+	t.set_color("font_placeholder_color", "LineEdit", TRANCADO)
 	return t
 
 
@@ -465,6 +470,7 @@ func _tela_preparar() -> void:
 	var topo := _linha(v, 24)
 	_esticar(_rotulo(topo, "Dia %d: preparar o hotel" % j.dia, 30))
 	_botao(topo, "Álbum de hóspedes: %d de %d" % [j.clientes.size(), Regras.nomes_do_album(j.itens).size()], _abrir_album)
+	_botao(topo, "Código", _abrir_codigo)
 	_rotulo(topo, "%d moedas" % j.moedas, 30, DESTAQUE)
 	var hoje: Dictionary = Regras.EVENTOS[j.evento()]
 	var faixa := PanelContainer.new()
@@ -615,6 +621,44 @@ func _coracoes(pai: Control, cheios: int, tamanho: float) -> void:
 		l.add_child(c)
 
 
+## Onde se digita o código que libera tudo.
+func _abrir_codigo() -> void:
+	_tela.queue_free()
+	var v := _janela(520)
+	_rotulo(v, "Digite o código", 28)
+	var campo := LineEdit.new()
+	campo.placeholder_text = "código"
+	campo.max_length = 20
+	campo.keep_editing_on_text_submit = true
+	campo.add_theme_font_size_override("font_size", 24)
+	v.add_child(campo)
+	var resposta := _rotulo(v, "", 17, DESTAQUE)
+	var usar := func() -> void:
+		if hotel.partida.usar_codigo(campo.text):
+			hotel.mapa.atualizar(hotel.partida)
+			hotel.som.tocar("nivel")
+			_codigo_aceito()
+		else:
+			resposta.text = "Esse código não existe."
+			campo.edit()
+			campo.select_all()
+	campo.text_submitted.connect(func(_texto: String) -> void: usar.call())
+	var h := _linha(v)
+	_botao(h, "Voltar", _trocar_tela)
+	_botao(h, "Usar", usar)
+	campo.grab_focus.call_deferred()
+
+
+func _codigo_aceito() -> void:
+	_tela.queue_free()
+	var v := _janela(520)
+	_rotulo(v, "Tudo liberado!", 32, DESTAQUE)
+	_rotulo(v, "O hotel chegou ao nível %d, com todas as melhorias,\nsalas, espaços e enfeites, sem gastar nada." % hotel.partida.nivel)
+	var b := _botao(v, "Continuar", _trocar_tela)
+	_principal(b)
+	b.grab_focus.call_deferred()
+
+
 ## O álbum fica por cima da preparação; fechar volta para ela.
 func _abrir_album() -> void:
 	_tela.queue_free()
@@ -665,9 +709,10 @@ func _abrir_album() -> void:
 
 func _proximo_enfeite() -> String:
 	var total := hotel.partida.total_coracoes()
+	var ganhos := hotel.partida.enfeites()
 	for id in Regras.PREMIOS_ALBUM:
 		var premio: Dictionary = Regras.PREMIOS_ALBUM[id]
-		if total < premio.coracoes:
+		if not id in ganhos:
 			return "Próximo enfeite: %s, com %d corações (faltam %d)" % [premio.nome, premio.coracoes, premio.coracoes - total]
 	return "Todos os enfeites do álbum já estão no hotel."
 

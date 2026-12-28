@@ -23,6 +23,8 @@ var clientes := {}
 ## Quem dormiu no hotel e continua hoje: {nome, especie, temperamento, especial, pelo, vip,
 ## dias, dia_da_estadia, espaco, satisfacao}.
 var hospedados: Array[Dictionary] = []
+## Se o código já foi usado: os enfeites do álbum deixam de depender dos corações.
+var tudo_liberado := false
 ## Se o desafio de hoje foi aceito. Não vai para o jogo salvo, que só é gravado no fim do dia.
 var desafio_aceito := false
 
@@ -108,7 +110,7 @@ func quantos_por_castrar() -> int:
 func enfeites() -> Array[String]:
 	var lista: Array[String] = []
 	for id in Regras.PREMIOS_ALBUM:
-		if total_coracoes() >= Regras.PREMIOS_ALBUM[id].coracoes:
+		if tudo_liberado or total_coracoes() >= Regras.PREMIOS_ALBUM[id].coracoes:
 			lista.append(id)
 	return lista
 
@@ -151,6 +153,31 @@ func ganhar_reputacao(quantidade: int) -> Array[int]:
 		if nivel > Regras.NIVEL_FINAL:
 			moedas += Regras.PREMIO_NIVEL
 	return novos
+
+
+## Com o código certo, dá de graça as compras únicas, os espaços, as divisórias, os comedouros, os enfeites
+## e o que falta de suprimentos para hoje. As moedas, os clientes e o dia não mudam, e quem cobra
+## salário continua a ser escolhido pelo jogador.
+func usar_codigo(codigo: String) -> bool:
+	if codigo.strip_edges().to_lower() != Regras.CODIGO:
+		return false
+	tudo_liberado = true
+	if nivel < Regras.NIVEL_CODIGO:
+		nivel = Regras.NIVEL_CODIGO
+		reputacao = 0
+	for id: String in Regras.ITENS:
+		if not id in itens:
+			itens.append(id)
+	espacos = Regras.ESPACOS_MAXIMO
+	for i in espacos:
+		if not i in comedouros:
+			comedouros.append(i)
+		if i + 1 < espacos and Regras.sao_vizinhos(i, i + 1) and not i in divisorias:
+			divisorias.append(i)
+	var precisa := necessidade()
+	for tipo in estoque:
+		estoque[tipo] = maxi(estoque[tipo], precisa[tipo])
+	return true
 
 
 ## Quanto cada suprimento será usado hoje se todos os pedidos forem atendidos.
@@ -302,7 +329,7 @@ func para_dados() -> Dictionary:
 		"espacos": espacos, "divisorias": divisorias, "comedouros": comedouros,
 		"itens": itens, "funcionarios": funcionarios,
 		"nivel": nivel, "reputacao": reputacao, "objetivos": objetivos, "clientes": clientes,
-		"hospedados": hospedados,
+		"hospedados": hospedados, "tudo_liberado": tudo_liberado,
 	}
 
 
@@ -322,6 +349,7 @@ static func de_dados(d: Dictionary) -> Partida:
 		p.itens.append(str(id))
 	p.nivel = int(d.get("nivel", 1))
 	p.reputacao = int(d.get("reputacao", 0))
+	p.tudo_liberado = bool(d.get("tudo_liberado", false))
 	for o in d.get("objetivos", []):
 		p.objetivos.append({
 			"tipo": str(o.tipo), "meta": int(o.meta), "feito": int(o.feito),

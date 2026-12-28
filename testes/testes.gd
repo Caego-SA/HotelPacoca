@@ -14,6 +14,7 @@ func _rodar() -> void:
 	_testar_personagens()
 	_testar_partida()
 	_testar_progresso()
+	await _testar_codigo()
 	await _testar_consequencias()
 	await _testar_funcionarios()
 	await _testar_caminhos()
@@ -961,6 +962,42 @@ func _testar_expansao() -> void:
 	h.avancar(2.0)
 	_confere(h.jogador.position.x < 12.0, "sem o terreno, a parede leste é fechada")
 	h.free()
+	await process_frame
+
+
+## O código que libera tudo, usado em um jogo salvo de antes dele.
+func _testar_codigo() -> void:
+	var p := Partida.new()
+	p.semente = 5
+	p.dia = 9
+	p.nivel = 4
+	p.reputacao = 7
+	p.moedas = 33
+	p.itens.assign(["tenis"])
+	p.divisorias.assign([2])
+	p.clientes = {"Thor": {"especie": "cao", "temperamento": "calmo", "especial": "", "pelo": 0, "visitas": 2, "coracoes": 3, "ultimo": 8, "vacinado": 0, "castrado": 0, "aulas": 0}}
+	p.completar_objetivos()
+	var antiga: Dictionary = JSON.parse_string(JSON.stringify(p.para_dados()))
+	antiga.erase("tudo_liberado")
+	p = Partida.de_dados(antiga)
+	_confere(not p.tudo_liberado and p.nivel == 4 and p.enfeites().is_empty(), "jogo salvo antes do código continua valendo")
+	var antes := JSON.stringify(p.para_dados())
+	_confere(not p.usar_codigo("") and not p.usar_codigo("hotel1") and JSON.stringify(p.para_dados()) == antes, "código errado não muda nada")
+	_confere(p.usar_codigo(" Hotel "), "o código aceita maiúsculas e espaços em volta")
+	_confere(p.nivel == 100 and p.moedas == 33 and p.dia == 9 and p.clientes.Thor.coracoes == 3, "o código leva ao nível 100 sem mexer em moedas, dia e clientes")
+	_confere(p.itens.size() == Regras.ITENS.size() and p.espacos == 12 and p.comedouros.size() == 12 and p.divisorias.size() == 10 and not 7 in p.divisorias, "o código libera tudo, sem repetir o que já havia")
+	_confere(p.enfeites().size() == Regras.PREMIOS_ALBUM.size() and Regras.FUNCIONARIOS.keys().all(p.pode_contratar), "enfeites e funcionários liberados")
+	var precisa := p.necessidade()
+	_confere(precisa.keys().all(func(t: String) -> bool: return p.estoque[t] >= precisa[t]), "há suprimentos para o dia")
+	_confere(JSON.stringify(Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados()))).para_dados()) == JSON.stringify(p.para_dados()), "o que o código liberou é salvo")
+	_confere(Objetivos.criar("refeicoes", p).meta == 64, "as metas param de crescer no nível 30")
+	p.nivel = 120
+	p.usar_codigo("hotel")
+	_confere(p.nivel == 120, "o código não baixa o nível")
+	p.nivel = 100
+	var r := _jogar(5, false, 3, 0.0, p)
+	print("3 dias com o código: ", r)
+	_confere(r.dias == 3 and r.satisfacao.min() >= 60, "dá para jogar com tudo liberado")
 	await process_frame
 
 
