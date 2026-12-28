@@ -26,6 +26,7 @@ func _rodar() -> void:
 	await _testar_castracao()
 	await _testar_estadias()
 	await _testar_expansao()
+	await _testar_fazenda()
 	await _testar_ala()
 	_testar_desafios()
 	await _testar_especies_novas()
@@ -963,6 +964,84 @@ func _testar_expansao() -> void:
 	_confere(h.jogador.position.x < 12.0, "sem o terreno, a parede leste é fechada")
 	h.free()
 	await process_frame
+
+
+## A fazenda de 10 milhões: a compra, o caminho até ela, as colheitas do dia e o jogo salvo.
+func _testar_fazenda() -> void:
+	_confere(Regras.com_pontos(10000000) == "10.000.000" and Regras.com_pontos(999) == "999" and Regras.com_pontos(1000) == "1.000" and Regras.com_pontos(0) == "0", "números grandes ganham pontos")
+	_confere(Regras.COLHEITAS.keys() == Fazenda.LUGARES.keys() or Regras.COLHEITAS.keys().all(Fazenda.LUGARES.has), "cada colheita tem o seu lugar")
+	var p := Partida.new()
+	p.nivel = 20
+	p.moedas = 10000799
+	p.completar_objetivos()
+	_confere(not p.comprar_item("fazenda"), "a fazenda precisa do terreno")
+	_confere(p.comprar_item("terreno") and not p.comprar_item("fazenda") and p.moedas == 9999999, "faltando uma moeda, não dá para comprar")
+	p.moedas += 1
+	p.nivel = 19
+	_confere(not p.comprar_item("fazenda"), "a fazenda só é liberada no nível 20")
+	p.nivel = 20
+	_confere(p.comprar_item("fazenda") and p.moedas == 0, "a fazenda custa 10.000.000")
+	_confere("fazenda" in Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados()))).itens, "a fazenda é salva")
+	# Quem já tinha usado o código antes de haver fazenda pode usá-lo de novo.
+	var antiga: Dictionary = JSON.parse_string(JSON.stringify(p.para_dados()))
+	antiga.itens = ["terreno", "adestramento", "parque"]
+	antiga.nivel = 100
+	antiga.moedas = 500
+	antiga.tudo_liberado = true
+	var q := Partida.de_dados(antiga)
+	_confere(not "fazenda" in q.itens and q.usar_codigo("hotel") and "fazenda" in q.itens and q.moedas == 500, "jogo salvo antes da fazenda continua valendo, e o código a libera")
+
+	var h := _hotel()
+	h.partida.itens.assign(["terreno"])
+	_abrir(h, [])
+	h.jogador.position = Vector3(20.5, 0, Fazenda.PORTEIRA)
+	h.jogador.comando = Vector2(1, 0)
+	h.avancar(2.0)
+	_confere(h.jogador.position.x < Mapa.LIMITE_LESTE and h.colheitas_prontas() == 0, "sem a fazenda, a cerca do terreno é fechada")
+	h.partida.itens.assign(["terreno", "adestramento", "parque", "fazenda"])
+	h.mapa.atualizar(h.partida)
+	h.avancar(4.0)
+	_confere(h.jogador.position.x > 30.0, "a porteira dá na fazenda")
+	h.jogador.comando = Vector2.ZERO
+	# Do hotel a cada lugar e de volta, pelas passagens, e colhendo.
+	h.jogador.position = Vector3(-4, 0, 0)
+	var recebia := h.partida.moedas
+	for id: String in Fazenda.LUGARES:
+		var lugar: Vector3 = Fazenda.LUGARES[id]
+		var ponto := Vector3(lugar.x, 0, 1.5 if lugar.z < 2.0 else 3.5)
+		_confere(_andar_ate(h, ponto), "há caminho até %s (parou em %s)" % [id, h.jogador.position])
+		_confere(h.jogador.opcao_cuidar().get("tipo") == id, "E colhe: %s" % id)
+		h.jogador.apertar_cuidar()
+		h.avancar(Regras.DURACAO[id] + 0.1)
+		_confere(id in h.colhidos and h.jogador.opcao_cuidar().get("impedido", false), "%s só uma vez por dia" % id)
+	_confere(_andar_ate(h, Vector3(17, 0, -3)) and _andar_ate(h, Vector3(30, 0, 2.5)) and _andar_ate(h, Vector3(-9, 0, -2.5)), "há caminho de volta")
+	_confere(h.partida.moedas == recebia, "a colheita é paga no fim do dia")
+	h.partida.objetivos.clear()
+	h.partida.semente = 7
+	h.encerrar_dia()
+	_confere(h.resumo.colheitas == 5 and h.resumo.fazenda == 100000 and h.partida.moedas >= recebia + 100000, "a fazenda rende 100 mil por dia")
+	h.preparar()
+	h.abrir_hotel()
+	_confere(h.colheitas_prontas() == 5, "no dia seguinte há o que colher de novo")
+	# Os animais não saem dos cercados.
+	for i in 3000:
+		h.mapa.fazenda.mover(1.0 / 15.0)
+	_confere(h.mapa.fazenda._bichos.all(func(b: Dictionary) -> bool: return b.area.grow(0.1).has_point(Vector2(b.no.position.x, b.no.position.z))), "os animais ficam nos cercados")
+	h.free()
+	await process_frame
+
+
+func _andar_ate(h: Hotel, ponto: Vector3) -> bool:
+	for passo in 1500:
+		var falta := ponto - h.jogador.position
+		if Vector2(falta.x, falta.z).length() < 0.3:
+			h.jogador.comando = Vector2.ZERO
+			return true
+		var mira := Mapa.desvio(h.jogador.position, ponto) - h.jogador.position
+		h.jogador.comando = Vector2(mira.x, mira.z).normalized()
+		h.avancar(1.0 / 30.0)
+	h.jogador.comando = Vector2.ZERO
+	return false
 
 
 ## O código que libera tudo, usado em um jogo salvo de antes dele.

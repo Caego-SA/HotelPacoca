@@ -78,17 +78,17 @@ static func _passaro(p: Dictionary, c: Dictionary) -> void:
 	var escura := Color(c.escura)
 	var rosto := Color(c.get("rosto", c.base))
 	# Anéis: z, y, meia largura, meia altura, cor de cima e cor de baixo.
-	_tubo(p.Corpo, [
+	tubo(p.Corpo, [
 		[-0.2, -0.08, 0.035, 0.03, base, clara], [-0.13, -0.05, 0.09, 0.085, base, clara],
 		[-0.03, -0.01, 0.125, 0.13, base, clara], [0.07, 0.04, 0.125, 0.135, base, clara],
 		[0.14, 0.09, 0.09, 0.095, base, clara]])
-	_tubo(p.Cabeca, [
+	tubo(p.Cabeca, [
 		[-0.09, 0.06, 0.05, 0.05, rosto, rosto], [-0.05, 0.07, 0.095, 0.09, rosto, rosto],
 		[0.02, 0.08, 0.108, 0.105, rosto, rosto], [0.08, 0.075, 0.08, 0.08, rosto, rosto],
 		[0.105, 0.07, 0.045, 0.045, rosto, rosto]])
 	# Bico curvo, com a ponta para baixo.
 	var bico := Color(c.bico)
-	_tubo(p.Cabeca, [[0.09, 0.07, 0.036, 0.04, bico, bico], [0.13, 0.055, 0.026, 0.03, bico, bico], [0.155, 0.02, 0.008, 0.012, bico, bico]], 6)
+	tubo(p.Cabeca, [[0.09, 0.07, 0.036, 0.04, bico, bico], [0.13, 0.055, 0.026, 0.03, bico, bico], [0.155, 0.02, 0.008, 0.012, bico, bico]], 6)
 	_olhos(p.Cabeca, Vector3(0.082, 0.1, 0.06), 0.022)
 	if c.has("bochecha"):
 		for lado in [-1, 1]:
@@ -116,11 +116,11 @@ static func _hamster(p: Dictionary, c: Dictionary) -> void:
 	var clara := Color(c.clara)
 	var traseira := Color(c.get("traseira", c.base))
 	var rosto := Color(c.get("rosto", c.base))
-	_tubo(p.Corpo, [
+	tubo(p.Corpo, [
 		[-0.24, -0.01, 0.06, 0.06, traseira, clara], [-0.19, 0.0, 0.135, 0.125, traseira, clara],
 		[-0.08, 0.015, 0.18, 0.16, traseira, clara], [0.04, 0.015, 0.175, 0.155, base, clara],
 		[0.14, 0.02, 0.14, 0.13, base, clara], [0.2, 0.03, 0.08, 0.08, base, clara]])
-	_tubo(p.Cabeca, [
+	tubo(p.Cabeca, [
 		[-0.07, 0.02, 0.08, 0.08, rosto, clara], [-0.01, 0.02, 0.135, 0.115, rosto, clara],
 		[0.06, 0.005, 0.13, 0.1, rosto, clara], [0.12, -0.01, 0.08, 0.07, rosto, clara],
 		[0.155, -0.015, 0.035, 0.035, clara, clara]])
@@ -128,7 +128,7 @@ static func _hamster(p: Dictionary, c: Dictionary) -> void:
 	_olhos(p.Cabeca, Vector3(0.088, 0.055, 0.085), 0.026)
 	Formas.esfera(p.Corpo, 0.03, Vector3(0, 0.0, -0.26), ROSA)
 	if c.has("faixa"):
-		_tubo(p.Corpo, [[-0.21, 0.108, 0.018, 0.02, Color(c.faixa), Color(c.faixa)], [-0.08, 0.166, 0.028, 0.02, Color(c.faixa), Color(c.faixa)],
+		tubo(p.Corpo, [[-0.21, 0.108, 0.018, 0.02, Color(c.faixa), Color(c.faixa)], [-0.08, 0.166, 0.028, 0.02, Color(c.faixa), Color(c.faixa)],
 			[0.05, 0.162, 0.026, 0.02, Color(c.faixa), Color(c.faixa)], [0.14, 0.135, 0.018, 0.02, Color(c.faixa), Color(c.faixa)]], 6)
 	for lado in [-1, 1]:
 		var orelha := Formas.esfera(p.Cabeca, 0.055, Vector3(lado * 0.09, 0.125, -0.01), Color(c.escura), Vector3(1, 1.1, 0.45))
@@ -158,7 +158,7 @@ static func _olhos(cabeca: Node3D, onde: Vector3, raio: float) -> void:
 # --- Malhas de faces planas ---
 
 ## Um corpo feito de anéis ao longo de Z, com as pontas fechadas.
-static func _tubo(pai: Node3D, aneis: Array, lados := LADOS) -> void:
+static func tubo(pai: Node3D, aneis: Array, lados := LADOS) -> void:
 	var chave := str(aneis)
 	if not _malhas.has(chave):
 		var t := _comecar()

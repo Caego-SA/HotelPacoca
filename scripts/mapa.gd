@@ -121,6 +121,10 @@ static var _tem_castracao := false
 var _tem_terreno := false
 var _tem_ala := false
 var _tem_escola := false
+var _tem_fazenda := false
+var fazenda: Fazenda
+## O que há a leste do terreno até a fazenda ser comprada: a cerca, as árvores e a placa de venda.
+var _beira_leste: Node3D
 ## O jardim do lado leste, que dá lugar ao terreno, e o que mostra cada lote ainda vazio.
 var _jardim_leste: Node3D
 ## O jardim do lado oeste, que dá lugar à ala das caminhas.
@@ -191,6 +195,8 @@ static func pelo_portao(de: Vector3, para: Vector3) -> Vector3:
 
 ## Entre o prédio e o que fica a leste ou a oeste, só pelas passagens. Devolve o próximo ponto a mirar.
 static func pela_passagem(de: Vector3, para: Vector3) -> Vector3:
+	if maxf(de.x, para.x) > Fazenda.CERCA:
+		para = _pela_parede(de, para, 1.0, Vector2(Fazenda.CERCA, Fazenda.PORTEIRA), Fazenda.VAO)
 	para = _pela_parede(de, para, 1.0, Vector2(PAREDE_LESTE, PASSAGEM_LESTE), VAO_LESTE)
 	return _pela_parede(de, para, -1.0, Vector2(PAREDE_OESTE, PASSAGEM_OESTE), VAO_OESTE)
 
@@ -254,7 +260,12 @@ func corrigir(p: Vector3, raio: float) -> Vector3:
 				3: q.y = r.end.y + raio
 		elif d.length() < raio:
 			q = perto + d.normalized() * raio
-	q.x = clampf(q.x, (LIMITE_OESTE if _tem_ala else LIMITE.position.x) + raio, (LIMITE_LESTE if _tem_terreno else LIMITE.end.x) - raio)
+	var leste := LIMITE.end.x
+	if _tem_fazenda:
+		leste = Fazenda.LIMITE
+	elif _tem_terreno:
+		leste = LIMITE_LESTE
+	q.x = clampf(q.x, (LIMITE_OESTE if _tem_ala else LIMITE.position.x) + raio, leste - raio)
 	q.y = clampf(q.y, LIMITE.position.y + raio, LIMITE.end.y - raio)
 	return Vector3(q.x, 0, q.y)
 
@@ -271,6 +282,14 @@ func _obstaculos() -> Array[Rect2]:
 		lista.append(Rect2(12.0, -7, 0.3, vao + 7.0))
 		lista.append(Rect2(12.0, vao + VAO_LESTE, 0.3, 7.0 - vao - VAO_LESTE))
 		lista.append(Rect2(14.4, -0.08, 7.0, 0.16))
+	if _tem_fazenda:
+		# Só se anda no caminho do meio; os cercados ficam dos dois lados.
+		var caminho := Fazenda.CAMINHO
+		var vao := Fazenda.PORTEIRA - Fazenda.VAO / 2.0
+		lista.append(Rect2(Fazenda.CERCA - 0.08, -7, 0.16, vao + 7.0))
+		lista.append(Rect2(Fazenda.CERCA - 0.08, vao + Fazenda.VAO, 0.16, 7.0 - vao - Fazenda.VAO))
+		lista.append(Rect2(caminho.position.x, -7, caminho.size.x, caminho.position.y + 7.0))
+		lista.append(Rect2(caminho.position.x, caminho.end.y, caminho.size.x, 7.0 - caminho.end.y))
 	if _tem_escola:
 		lista.append(Rect2(RAMPA.x - COMPRIMENTO_RAMPA / 2.0, RAMPA.z - 0.5, COMPRIMENTO_RAMPA, 1.0))
 	if _tem_ala:
@@ -300,6 +319,8 @@ func camera_de() -> float:
 
 ## Até onde a câmera segue o jogador para a direita.
 func camera_ate() -> float:
+	if _tem_fazenda:
+		return 28.0
 	return 14.0 if _tem_terreno else 7.0
 
 
@@ -311,6 +332,8 @@ func atualizar(partida: Partida) -> void:
 	_tem_terreno = "terreno" in partida.itens
 	_tem_escola = "adestramento" in partida.itens
 	_tem_ala = "ala" in partida.itens
+	_tem_fazenda = "fazenda" in partida.itens
+	_beira_leste.visible = _tem_terreno and not _tem_fazenda
 	_jardim_leste.visible = not _tem_terreno
 	_jardim_oeste.visible = not _tem_ala
 	for id in _lotes:
@@ -332,6 +355,8 @@ func atualizar(partida: Partida) -> void:
 
 ## O que muda nos espaços ao longo do dia: portões, ração nos potes e o banheiro de cada hóspede.
 func arrumar_espacos(pets: Array[Pet], pessoas: Array[Pessoa], dt: float) -> void:
+	if _tem_fazenda:
+		fazenda.mover(dt)
 	var andando: Array[Node3D] = []
 	andando.append_array(pets)
 	andando.append_array(pessoas)
@@ -385,6 +410,7 @@ func escurecer(noite: float, ronda: Vector3) -> void:
 	_sol.light_color = _sol.light_color.lerp(LUAR, noite)
 	_sol.light_energy = lerpf(_sol.light_energy, 0.16, noite)
 	_ambiente.ambient_light_color = _ambiente.ambient_light_color.lerp(SOMBRA_NOITE, noite)
+	fazenda.dormindo = noite > 0.5
 	_ambiente.background_color = CEU.lerp(CEU_NOITE, noite)
 	for luz: OmniLight3D in [_lanterna, _luminaria]:
 		luz.visible = noite > 0.0
@@ -524,11 +550,12 @@ func _ready() -> void:
 	variaveis.append(_banco)
 	variaveis.append(_festa)
 	variaveis.append(_jardim_leste)
+	variaveis.append(_beira_leste)
 	variaveis.append(_jardim_oeste)
 	variaveis.append_array(_lotes.values())
 	Formas.fundir(self, variaveis)
 	for n in variaveis:
-		if n != _itens["estatua"]:
+		if n != _itens["estatua"] and n != fazenda:
 			Formas.fundir(n, variaveis)
 
 	var sol := DirectionalLight3D.new()
@@ -552,7 +579,7 @@ func _ready() -> void:
 
 
 func _montar_predio() -> void:
-	Formas.piso(self, "grama", Rect2(-36, -25, 72, 50), -0.11, 5.0)
+	Formas.piso(self, "grama", Rect2(-36, -25, 92, 50), -0.11, 5.0)
 	Formas.caixa(self, Vector3(24.8, 0.12, 14.8), Vector3(0, -0.07, 0), Color("b9a68a"))
 	Formas.piso(self, "madeira", Rect2(-12, -7, 24, 14), 0.0, 3.0)
 
@@ -857,12 +884,12 @@ func _montar_jardim() -> void:
 ## Cerca branca em volta do jardim, com um vão no caminho.
 func _montar_cerca() -> void:
 	for trecho in [[Vector3(-19, 0, 13.5), Vector3(-7.8, 0, 13.5)], [Vector3(-4.8, 0, 13.5), Vector3(19, 0, 13.5)]]:
-		_cerca(self, trecho[0], trecho[1])
-	_cerca(_jardim_oeste, Vector3(-19, 0, -9), Vector3(-19, 0, 13.5))
-	_cerca(_jardim_leste, Vector3(19, 0, -9), Vector3(19, 0, 13.5))
+		cerca(self, trecho[0], trecho[1])
+	cerca(_jardim_oeste, Vector3(-19, 0, -9), Vector3(-19, 0, 13.5))
+	cerca(_jardim_leste, Vector3(19, 0, -9), Vector3(19, 0, 13.5))
 
 
-func _cerca(pai: Node3D, de: Vector3, ate: Vector3) -> void:
+static func cerca(pai: Node3D, de: Vector3, ate: Vector3) -> void:
 	var vai := ate - de
 	var deitada := Vector3(vai.length(), 0.08, 0.06) if vai.x != 0.0 else Vector3(0.06, 0.08, vai.length())
 	for y in [0.2, 0.45]:
@@ -988,6 +1015,9 @@ func _montar_itens() -> void:
 	_montar_terreno()
 	_montar_escola()
 	_montar_parque()
+	fazenda = Fazenda.new()
+	add_child(fazenda)
+	_itens["fazenda"] = fazenda
 
 	# No jardim, em frente à porta.
 	var fonte := _item("fonte")
@@ -1125,8 +1155,8 @@ func _montar_ala() -> void:
 	_placa("Ala das caminhas", Vector3(meio, 0.04, -1.5), ala)
 
 	# O jardim cresce junto.
-	_cerca(ala, Vector3(-26, 0, 13.5), Vector3(-19, 0, 13.5))
-	_cerca(ala, Vector3(-26, 0, -9), Vector3(-26, 0, 13.5))
+	cerca(ala, Vector3(-26, 0, 13.5), Vector3(-19, 0, 13.5))
+	cerca(ala, Vector3(-26, 0, -9), Vector3(-26, 0, 13.5))
 	for p in [Vector3(-23.4, 0, 6.5), Vector3(-19.0, 0, 3.6)]:
 		Formas.cilindro(ala, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), Color("9a7358"))
 		Formas.esfera(ala, 1.0, p + Vector3(0, 2.0, 0), Color("7fb58a"))
@@ -1151,17 +1181,22 @@ func _montar_terreno() -> void:
 	Formas.piso(terreno, "pedra", Rect2(12.0, vao, 0.6, VAO_LESTE), 0.012, 2.2)
 	Formas.piso(terreno, "pedra", Rect2(12.4, -7, 2.0, 14), 0.0, 2.2)
 	Formas.caixa(terreno, Vector3(9.2, 0.1, 14.2), Vector3(17.0, -0.06, 0), Color("b9a68a"))
-	_cerca(terreno, Vector3(12.4, 0, -7.1), Vector3(21.5, 0, -7.1))
-	_cerca(terreno, Vector3(12.4, 0, 7.1), Vector3(21.5, 0, 7.1))
-	_cerca(terreno, Vector3(21.5, 0, -7.1), Vector3(21.5, 0, 7.1))
-	_cerca(terreno, Vector3(14.4, 0, 0), Vector3(21.5, 0, 0))
+	cerca(terreno, Vector3(12.4, 0, -7.1), Vector3(21.5, 0, -7.1))
+	cerca(terreno, Vector3(12.4, 0, 7.1), Vector3(21.5, 0, 7.1))
+	cerca(terreno, Vector3(14.4, 0, 0), Vector3(21.5, 0, 0))
 	# O jardim cresce junto.
-	_cerca(terreno, Vector3(19, 0, 13.5), Vector3(26, 0, 13.5))
-	_cerca(terreno, Vector3(26, 0, -9), Vector3(26, 0, 13.5))
+	cerca(terreno, Vector3(19, 0, 13.5), Vector3(26, 0, 13.5))
+	_beira_leste = Node3D.new()
+	add_child(_beira_leste)
+	cerca(_beira_leste, Vector3(21.5, 0, -7.1), Vector3(21.5, 0, 7.1))
+	cerca(_beira_leste, Vector3(26, 0, -9), Vector3(26, 0, 13.5))
+	for x in [22.6, 24.2]:
+		Formas.caixa(_beira_leste, Vector3(0.12, 1.1, 0.12), Vector3(x, 0.45, 3.0), MARROM)
+	_quadro("Fazenda\nà venda", Vector3(23.4, 1.25, 3.0), Vector2(2.2, 1.1), Color("c23b2c"), _beira_leste)
 	for p in [Vector3(23.6, 0, -5.5), Vector3(24.2, 0, 0.5), Vector3(23.4, 0, 6.2)]:
-		Formas.cilindro(terreno, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), Color("9a7358"))
-		Formas.esfera(terreno, 1.0, p + Vector3(0, 2.0, 0), Color("7fb58a"))
-		Formas.esfera(terreno, 0.62, p + Vector3(0.6, 1.6, 0.3), Color("a5c77f"))
+		Formas.cilindro(_beira_leste, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), Color("9a7358"))
+		Formas.esfera(_beira_leste, 1.0, p + Vector3(0, 2.0, 0), Color("7fb58a"))
+		Formas.esfera(_beira_leste, 0.62, p + Vector3(0.6, 1.6, 0.3), Color("a5c77f"))
 
 	for id: String in ["adestramento", "parque"]:
 		var lote := Node3D.new()

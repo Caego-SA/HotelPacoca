@@ -4,7 +4,8 @@ extends Control
 
 const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brincar": Color("4f9d69"), "remedio": Color("d6392f"),
 	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "castracao": Color("7d7426"), "emergencia": Color("d6392f"), "aula": Color("5c62c4"),
-	"pesadelo": Color("7a4fa8"), "sede": Color("3f8fd2"), "frio": Color("4a9fb5"), "telefone": Color("e58a2b"), "torneira": Color("3f8fd2")}
+	"pesadelo": Color("7a4fa8"), "sede": Color("3f8fd2"), "frio": Color("4a9fb5"), "telefone": Color("e58a2b"), "torneira": Color("3f8fd2"),
+	"ovos": Color("e0a526"), "leite": Color("3f8fd2"), "la": Color("9a6fc0"), "colheita": Color("4f9d69"), "trufas": Color("7a5236")}
 const TINTA := Color("5b3a21")
 
 var hotel: Hotel
@@ -38,6 +39,8 @@ func _draw() -> void:
 		return
 	for p in hotel.pets:
 		_desenhar_pet(p)
+	if "fazenda" in hotel.partida.itens:
+		_desenhar_colheitas()
 	_desenhar_cuidado(hotel.jogador)
 	for f in hotel.equipe:
 		_desenhar_cuidado(f)
@@ -72,6 +75,17 @@ func _desenhar_chamado(c: Dictionary) -> void:
 	draw_arc(onde, raio - 2.0, -PI / 2, -PI / 2 + TAU * c.resta / Regras.TEMPO_CHAMADO, 32, Color("e0a526"), 4, true)
 	draw_circle(onde, 15, COR_PEDIDO[c.tipo], true, -1, true)
 	icone(self, c.tipo, onde)
+
+
+## Um balão sobre cada lugar da fazenda que ainda tem o que colher.
+func _desenhar_colheitas() -> void:
+	for id: String in Fazenda.LUGARES:
+		if not hotel.colheita_pronta(id):
+			continue
+		var c := _na_tela(hotel.mapa.fazenda.lugares[id], 1.35) + Vector2(0, 2.5 * sin(hotel.relogio * 3.0 + Fazenda.LUGARES[id].x))
+		draw_circle(c, 19, Color.WHITE, true, -1, true)
+		draw_circle(c, 16, COR_PEDIDO[id], true, -1, true)
+		icone(self, id, c)
 
 
 func _desenhar_pet(p: Pet) -> void:
@@ -126,6 +140,34 @@ static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 			em.draw_rect(Rect2(c - Vector2(8, 2.5), Vector2(16, 5)), b)
 
 
+		"ovos":
+			for p: Vector3 in [Vector3(-4, 1, 1), Vector3(4.5, 2, 0.85)]:
+				var ovo := PackedVector2Array()
+				for i in 16:
+					var g := TAU * i / 16.0
+					ovo.append(c + Vector2(p.x, p.y) + Vector2(cos(g) * 4.6, sin(g) * (5.4 if sin(g) > 0.0 else 7.4)) * p.z)
+				em.draw_colored_polygon(ovo, b)
+		"leite":
+			# Garrafa com o rótulo.
+			em.draw_rect(Rect2(c + Vector2(-2.5, -9), Vector2(5, 5)), b)
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-2.5, -5), c + Vector2(2.5, -5), c + Vector2(5, -1), c + Vector2(5, 9), c + Vector2(-5, 9), c + Vector2(-5, -1)]), b)
+			em.draw_rect(Rect2(c + Vector2(-5, 1.5), Vector2(10, 4)), COR_PEDIDO.leite)
+		"la":
+			# Novelo com os fios.
+			em.draw_circle(c, 8.0, b, true, -1, true)
+			for i in 3:
+				em.draw_arc(c + Vector2(-9, 5), 6.0 + i * 3.6, -1.35, 0.25, 12, COR_PEDIDO.la, 1.3, true)
+			em.draw_line(c + Vector2(4, 7), c + Vector2(10, 8), b, 1.6, true)
+		"colheita":
+			# Cenoura com as folhas.
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-4.5, -2), c + Vector2(4.5, -2), c + Vector2(0, 10)]), b)
+			for x: float in [-4.0, 0.0, 4.0]:
+				em.draw_line(c + Vector2(0, -2), c + Vector2(x, -9), b, 2.2, true)
+		"trufas":
+			for p: Vector3 in [Vector3(-3.5, 2, 5), Vector3(4, 3, 4), Vector3(1.5, -4, 4)]:
+				em.draw_circle(c + Vector2(p.x, p.y), p.z, b, true, -1, true)
+			em.draw_circle(c + Vector2(-3.5, 1.5), 1.2, COR_PEDIDO.trufas, true, -1, true)
+			em.draw_circle(c + Vector2(4, 3), 1.0, COR_PEDIDO.trufas, true, -1, true)
 		"vacina":
 			# Seringa inclinada: êmbolo, corpo e agulha.
 			var d := Vector2(1, 1).normalized()

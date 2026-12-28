@@ -177,7 +177,7 @@ func _process(_delta: float) -> void:
 			_quantias[tipo].visible = hotel.partida.vende(tipo)
 			_icones[tipo].visible = _quantias[tipo].visible
 		var n: int = hotel.partida.moedas if tipo == "moeda" else e[tipo]
-		_quantias[tipo].text = str(n)
+		_quantias[tipo].text = Regras.com_pontos(n)
 		_quantias[tipo].add_theme_color_override("font_color", TINTA if n > 0 else TRANCADO)
 	var acontece := hotel.partida.evento()
 	_evento.visible = acontece != "calmo"
@@ -210,7 +210,8 @@ func _process(_delta: float) -> void:
 	if hotel.jogador.opcao_petisco() != null and not hotel.jogador.ocupada():
 		linhas.append("[R] Dar petisco para " + hotel.jogador.opcao_petisco().hospede.nome)
 	if hotel.pode_encerrar():
-		linhas.append("[F] Tudo pronto: encerrar o dia")
+		var falta := hotel.colheitas_prontas()
+		linhas.append("[F] Tudo pronto: encerrar o dia" + (" (colheitas prontas na fazenda: %d)" % falta if falta > 0 else ""))
 	_dica.text = "\n".join(linhas)
 	_dica.get_parent().visible = not linhas.is_empty()
 
@@ -471,7 +472,7 @@ func _tela_preparar() -> void:
 	_esticar(_rotulo(topo, "Dia %d: preparar o hotel" % j.dia, 30))
 	_botao(topo, "Álbum de hóspedes: %d de %d" % [j.clientes.size(), Regras.nomes_do_album(j.itens).size()], _abrir_album)
 	_botao(topo, "Código", _abrir_codigo)
-	_rotulo(topo, "%d moedas" % j.moedas, 30, DESTAQUE)
+	_rotulo(topo, "%s moedas" % Regras.com_pontos(j.moedas), 30, DESTAQUE)
 	var hoje: Dictionary = Regras.EVENTOS[j.evento()]
 	var faixa := PanelContainer.new()
 	faixa.add_theme_stylebox_override("panel", _caixa(Color("f6e3bd"), 8, 10))
@@ -819,7 +820,7 @@ func _melhoria(pai: Control, nome: String, detalhe: String, preco: int, compra: 
 	_esticar(textos)
 	_rotulo(textos, nome)
 	_rotulo(textos, detalhe, 14, SUAVE).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_botao(l, "%d moedas" % preco if disponivel else "Completo", _comprar.bind(compra), disponivel and ativo and hotel.partida.moedas >= preco)
+	_botao(l, "%s moedas" % Regras.com_pontos(preco) if disponivel else "Completo", _comprar.bind(compra), disponivel and ativo and hotel.partida.moedas >= preco)
 
 
 func _tela_resumo() -> void:
@@ -851,9 +852,9 @@ func _tela_resumo() -> void:
 		da_clinica += "     Castração: %d" % r.castracao
 	if r.escola > 0:
 		da_clinica += "     Escola: %d" % r.escola
-	_rotulo(v, "Recebido: %d%s     Salários: %d     Em caixa: %d moedas" % [r.recebido, da_clinica, r.salarios, hotel.partida.moedas], 20, DESTAQUE)
+	_rotulo(v, "Recebido: %d%s     Salários: %d     Em caixa: %s moedas" % [r.recebido, da_clinica, r.salarios, Regras.com_pontos(hotel.partida.moedas)], 20, DESTAQUE)
 	# Em um dia cheio de conquistas, a lista rola em vez de passar da tela.
-	var quantas: int = int(not r.dormem.is_empty()) + int(r.fiscal != "") + int(r.desafio != "") + int(not r.servicos.is_empty()) + int(r.aulas > 0) + int(not r.amigos.is_empty()) + r.enfeites.size() + r.cumpridos.size()
+	var quantas: int = int(not r.dormem.is_empty()) + int(r.fiscal != "") + int(r.desafio != "") + int(not r.servicos.is_empty()) + int(r.aulas > 0) + int(r.colheitas > 0) + int(not r.amigos.is_empty()) + r.enfeites.size() + r.cumpridos.size()
 	var rolo := ScrollContainer.new()
 	rolo.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rolo.custom_minimum_size.y = mini(quantas, 5) * 23
@@ -874,6 +875,8 @@ func _tela_resumo() -> void:
 		_rotulo(cumpridos, "Atendimentos. " + ", ".join(feitos), 16)
 	if r.aulas > 0:
 		_rotulo(cumpridos, "Aulas de adestramento: %d" % r.aulas + (". Formados: %s (+%d moedas)" % [", ".join(r.formados), Regras.PREMIO_FORMATURA * r.formados.size()] if not r.formados.is_empty() else ""), 16)
+	if r.colheitas > 0:
+		_rotulo(cumpridos, "Colheitas na fazenda: %d de %d (+%s moedas)" % [r.colheitas, Regras.COLHEITAS.size(), Regras.com_pontos(r.fazenda)], 16)
 	if not r.amigos.is_empty():
 		_rotulo(cumpridos, "Presente de melhor amigo: %s (+%d moedas)" % [", ".join(r.amigos), Regras.PRESENTE_MELHOR_AMIGO * r.amigos.size()], 16)
 	for id in r.enfeites:

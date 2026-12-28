@@ -81,7 +81,8 @@ const TEMPO_BRINCAR := 12.0
 
 const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2,
 	"vacina": 2.5, "tratamento": 5.0, "castracao": 6.0, "emergencia": 5.0, "aula": 7.0,
-	"pesadelo": 1.5, "sede": 1.2, "frio": 1.2, "telefone": 1.5, "torneira": 1.2}
+	"pesadelo": 1.5, "sede": 1.2, "frio": 1.2, "telefone": 1.5, "torneira": 1.2,
+	"ovos": 2.0, "leite": 3.0, "la": 3.0, "colheita": 2.5, "trufas": 2.5}
 const FATOR_FUNCIONARIO := 1.6
 const VELOCIDADE_JOGADOR := 4.5
 const FATOR_TENIS := 1.25
@@ -162,6 +163,15 @@ const AULAS_POR_DIA := 3
 const CHANCE_AULA := 0.6
 const CHANCE_AULA_FORMADO := 0.2
 
+## A fazenda: cada lugar dá uma colheita por dia, paga à parte no fim dele. Todas juntas rendem 100 mil.
+const COLHEITAS := {
+	"ovos": {"valor": 5000, "acao": "Recolher os ovos", "feito": "Ovos recolhidos"},
+	"leite": {"valor": 10000, "acao": "Buscar o leite", "feito": "Leite recolhido"},
+	"la": {"valor": 15000, "acao": "Tosquiar as ovelhas", "feito": "Ovelhas tosquiadas"},
+	"colheita": {"valor": 20000, "acao": "Colher a horta", "feito": "Horta colhida"},
+	"trufas": {"valor": 50000, "acao": "Juntar as trufas dos porcos", "feito": "Trufas recolhidas"},
+}
+
 ## Desafio do dia: o jogador aposta antes de abrir e recebe o prêmio se cumprir.
 const DESAFIOS := {
 	"paz": {"nome": "Nenhuma briga hoje", "aposta": 100, "premio": 250, "reputacao": 4},
@@ -218,6 +228,7 @@ const ITENS := {
 	"purificador": {"nome": "Purificador de ar", "faz": "doença não passa mais na área comum", "preco": 3500, "nivel": 18, "exige": "tratamento"},
 	"recuperacao": {"nome": "Cantinho da recuperação", "faz": "ser atendido na clínica agrada o dobro", "preco": 4000, "nivel": 19, "exige": "clinica"},
 	"estrelas": {"nome": "Placa de cinco estrelas", "faz": "todas as diárias sobem mais 15%", "preco": 8000, "nivel": 20},
+	"fazenda": {"nome": "Fazenda", "faz": "animais e horta, com até 100.000 moedas por dia", "preco": 10000000, "nivel": 20, "exige": "terreno", "anexo": true},
 }
 
 ## Nível em que o resto é liberado. O que não está aqui nem em ITENS vale desde o começo.
@@ -253,6 +264,14 @@ const NOMES := [
 	"Jade", "Farofa", "Cacau", "Romeu", "Pingo", "Lola", "Biscoito", "Frida", "Tapioca", "Chico",
 	"Jujuba", "Bento", "Pudim", "Kiara", "Floco", "Dengo", "Mingau", "Zeca", "Belinha", "Quindim",
 ]
+
+
+## O número com um ponto a cada três algarismos, como 10.000.000.
+static func com_pontos(n: int) -> String:
+	var texto := str(absi(n))
+	for i in range(texto.length() - 3, 0, -3):
+		texto = texto.insert(i, ".")
+	return "-" + texto if n < 0 else texto
 
 
 static func evento(semente: int, dia: int) -> String:
