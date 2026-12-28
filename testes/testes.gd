@@ -966,21 +966,21 @@ func _testar_expansao() -> void:
 	await process_frame
 
 
-## A fazenda de 10 milhões: a compra, o caminho até ela, as colheitas do dia e o jogo salvo.
+## A fazenda: a compra, o caminho até ela, as colheitas do dia e o jogo salvo.
 func _testar_fazenda() -> void:
 	_confere(Regras.com_pontos(10000000) == "10.000.000" and Regras.com_pontos(999) == "999" and Regras.com_pontos(1000) == "1.000" and Regras.com_pontos(0) == "0", "números grandes ganham pontos")
 	_confere(Regras.COLHEITAS.keys() == Fazenda.LUGARES.keys() or Regras.COLHEITAS.keys().all(Fazenda.LUGARES.has), "cada colheita tem o seu lugar")
 	var p := Partida.new()
 	p.nivel = 20
-	p.moedas = 10000799
+	p.moedas = 3799
 	p.completar_objetivos()
 	_confere(not p.comprar_item("fazenda"), "a fazenda precisa do terreno")
-	_confere(p.comprar_item("terreno") and not p.comprar_item("fazenda") and p.moedas == 9999999, "faltando uma moeda, não dá para comprar")
+	_confere(p.comprar_item("terreno") and not p.comprar_item("fazenda") and p.moedas == 2999, "faltando uma moeda, não dá para comprar")
 	p.moedas += 1
 	p.nivel = 19
 	_confere(not p.comprar_item("fazenda"), "a fazenda só é liberada no nível 20")
 	p.nivel = 20
-	_confere(p.comprar_item("fazenda") and p.moedas == 0, "a fazenda custa 10.000.000")
+	_confere(p.comprar_item("fazenda") and p.moedas == 0, "a fazenda custa 3.000")
 	_confere("fazenda" in Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados()))).itens, "a fazenda é salva")
 	# Quem já tinha usado o código antes de haver fazenda pode usá-lo de novo.
 	var antiga: Dictionary = JSON.parse_string(JSON.stringify(p.para_dados()))
@@ -1019,7 +1019,7 @@ func _testar_fazenda() -> void:
 	h.partida.objetivos.clear()
 	h.partida.semente = 7
 	h.encerrar_dia()
-	_confere(h.resumo.colheitas == 5 and h.resumo.fazenda == 100000 and h.partida.moedas >= recebia + 100000, "a fazenda rende 100 mil por dia")
+	_confere(h.resumo.colheitas == 5 and h.resumo.fazenda == 300 and h.partida.moedas >= recebia + 300, "a fazenda rende 300 moedas por dia")
 	h.preparar()
 	h.abrir_hotel()
 	_confere(h.colheitas_prontas() == 5, "no dia seguinte há o que colher de novo")

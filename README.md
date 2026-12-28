@@ -30,7 +30,7 @@ A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem
 
 - **Escola de adestramento (nível 9):** os pets pedem aulas, dadas por você ou pelo adestrador (nível 10). Cada aula ensina um truque, e a terceira forma o pet, que não se estranha com mais ninguém.
 - **Parque dos pets (nível 12):** um segundo lugar para brincar, longe da área comum.
-- **Fazenda (nível 20, 10.000.000 de moedas):** fica depois do parque, com vacas, ovelhas, porcos, galinhas e uma horta. Cada um dos cinco lugares dá uma colheita por dia, com E, e todas juntas rendem 100.000 moedas.
+- **Fazenda (nível 20, 3.000 moedas):** fica depois do parque, com vacas, ovelhas, porcos, galinhas e uma horta. Cada um dos cinco lugares dá uma colheita por dia, com E, e todas juntas rendem 300 moedas.
 
 ## Pássaros e hamsters
 

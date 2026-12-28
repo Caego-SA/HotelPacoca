@@ -163,13 +163,13 @@ const AULAS_POR_DIA := 3
 const CHANCE_AULA := 0.6
 const CHANCE_AULA_FORMADO := 0.2
 
-## A fazenda: cada lugar dá uma colheita por dia, paga à parte no fim dele. Todas juntas rendem 100 mil.
+## A fazenda: cada lugar dá uma colheita por dia, paga à parte no fim dele. Todas juntas rendem 300 moedas.
 const COLHEITAS := {
-	"ovos": {"valor": 5000, "acao": "Recolher os ovos", "feito": "Ovos recolhidos"},
-	"leite": {"valor": 10000, "acao": "Buscar o leite", "feito": "Leite recolhido"},
-	"la": {"valor": 15000, "acao": "Tosquiar as ovelhas", "feito": "Ovelhas tosquiadas"},
-	"colheita": {"valor": 20000, "acao": "Colher a horta", "feito": "Horta colhida"},
-	"trufas": {"valor": 50000, "acao": "Juntar as trufas dos porcos", "feito": "Trufas recolhidas"},
+	"ovos": {"valor": 30, "acao": "Recolher os ovos", "feito": "Ovos recolhidos"},
+	"leite": {"valor": 50, "acao": "Buscar o leite", "feito": "Leite recolhido"},
+	"la": {"valor": 60, "acao": "Tosquiar as ovelhas", "feito": "Ovelhas tosquiadas"},
+	"colheita": {"valor": 70, "acao": "Colher a horta", "feito": "Horta colhida"},
+	"trufas": {"valor": 90, "acao": "Juntar as trufas dos porcos", "feito": "Trufas recolhidas"},
 }
 
 ## Desafio do dia: o jogador aposta antes de abrir e recebe o prêmio se cumprir.
@@ -228,7 +228,7 @@ const ITENS := {
 	"purificador": {"nome": "Purificador de ar", "faz": "doença não passa mais na área comum", "preco": 3500, "nivel": 18, "exige": "tratamento"},
 	"recuperacao": {"nome": "Cantinho da recuperação", "faz": "ser atendido na clínica agrada o dobro", "preco": 4000, "nivel": 19, "exige": "clinica"},
 	"estrelas": {"nome": "Placa de cinco estrelas", "faz": "todas as diárias sobem mais 15%", "preco": 8000, "nivel": 20},
-	"fazenda": {"nome": "Fazenda", "faz": "animais e horta, com até 100.000 moedas por dia", "preco": 10000000, "nivel": 20, "exige": "terreno", "anexo": true},
+	"fazenda": {"nome": "Fazenda", "faz": "animais e horta, com até 300 moedas por dia", "preco": 3000, "nivel": 20, "exige": "terreno", "anexo": true},
 }
 
 ## Nível em que o resto é liberado. O que não está aqui nem em ITENS vale desde o começo.
