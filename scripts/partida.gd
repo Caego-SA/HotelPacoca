@@ -351,7 +351,9 @@ static func de_dados(d: Dictionary) -> Partida:
 	for i in d.comedouros:
 		p.comedouros.append(int(i))
 	for id in d.get("itens", ["banheira"] if d.get("banheira_melhor", false) else []):
-		p.itens.append(str(id))
+		var item: String = Regras.ITENS_TROCADOS.get(id, str(id))
+		if not item in p.itens:
+			p.itens.append(item)
 	p.nivel = int(d.get("nivel", 1))
 	p.reputacao = int(d.get("reputacao", 0))
 	p.tudo_liberado = bool(d.get("tudo_liberado", false))

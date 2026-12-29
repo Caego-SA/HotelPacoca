@@ -568,6 +568,7 @@ func _passo(dt: float) -> void:
 	for area in areas():
 		_atualizar_area(area, dt)
 		_espalhar_doenca(area, dt)
+	_cuidar_da_maquina(dt)
 	if partida.desafio_aceito and not _desafio_perdido and desafio_perdido():
 		_desafio_perdido = true
 		avisar("O desafio de hoje foi perdido")
@@ -705,8 +706,28 @@ func area_para(p: Pet) -> int:
 	return -1
 
 
-func carrinho_livre() -> bool:
-	return "carrinho" in partida.itens and not pets.any(func(p: Pet) -> bool: return p.no_carrinho)
+func maquina_livre() -> bool:
+	return "carinho" in partida.itens and not pets.any(func(p: Pet) -> bool: return p.na_maquina)
+
+
+## A máquina de carinho chama um pet da área comum por vez. Vale como o carinho do jogador, com o mesmo
+## limite por dia e a mesma pausa. A brincadeira do pet continua a contar enquanto ele está nela.
+func _cuidar_da_maquina(dt: float) -> void:
+	for p in pets:
+		if not p.na_maquina:
+			continue
+		if p.rival != null or not p.aceita_carinho():
+			p.sair_da_maquina()  # Está se estranhando, ou alguém fez carinho antes.
+		elif p.na_almofada:
+			p.resta_maquina -= dt
+			if p.resta_maquina <= 0.0:
+				p.sair_da_maquina()
+				concluir_cuidado("carinho", p, null)
+	if maquina_livre():
+		for p in pets_na_area():
+			if p.rival == null and p.aceita_carinho():
+				p.usar_maquina()
+				return
 
 
 func _atualizar_area(area: int, dt: float) -> void:
@@ -716,20 +737,13 @@ func _atualizar_area(area: int, dt: float) -> void:
 		if p.rival == null and p.pendente("brincar"):
 			if p.brincando <= 0.0:
 				p.brincando = Regras.TEMPO_BRINCAR * (0.5 if "tunel" in partida.itens else 1.0)
-				p.no_carrinho = area == 0 and carrinho_livre()
 			p.brincando -= dt
 			if p.brincando <= 0.0:
 				_agradar(p, p.atender("brincar", _extra("brincar")))
 				if partida.evento() == "festa":
 					partida.moedas += Regras.MOEDAS_FESTA
 				registrar("brincadeiras")
-				if p.no_carrinho:
-					p.descer_do_carrinho()
-					partida.moedas += Regras.MOEDAS_CARRINHO
-					som.tocar("moeda")
-					avisar("%s andou de carrinho (+%d moedas) e pode voltar" % [p.hospede.nome, Regras.MOEDAS_CARRINHO])
-				else:
-					avisar("%s já brincou e pode voltar" % p.hospede.nome)
+				avisar("%s já brincou e pode voltar" % p.hospede.nome)
 	for i in na_area.size():
 		var a := na_area[i]
 		if a.rival != null:
@@ -745,11 +759,6 @@ func _atualizar_area(area: int, dt: float) -> void:
 				b.rival = a
 				a.conflito = Regras.AVISO_CONFLITO_MUSICA if "musica" in partida.itens else Regras.AVISO_CONFLITO
 				b.conflito = a.conflito
-				for p: Pet in [a, b]:
-					# Fora do carrinho, a volta recomeça depois que fizerem as pazes.
-					if p.no_carrinho:
-						p.descer_do_carrinho()
-						p.brincando = 0.0
 				som.voz_do_pet(a, true)
 				som.voz_do_pet(b, true)
 				avisar("%s e %s estão se estranhando!" % [a.hospede.nome, b.hospede.nome])
@@ -815,7 +824,7 @@ func guiar(quem: Pessoa, p: Pet) -> bool:
 	_apaziguar(p)
 	p.interromper()
 	p.brincando = 0.0
-	p.descer_do_carrinho()
+	p.sair_da_maquina()
 	p.lugar = Pet.Lugar.GUIADO
 	p.guia = quem
 	quem.guiando = p

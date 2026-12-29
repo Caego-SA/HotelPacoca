@@ -78,8 +78,8 @@ const AVISO_CONFLITO := 6.0
 const AVISO_CONFLITO_MUSICA := 10.0
 const PAUSA_CONFLITO := 12.0
 const TEMPO_BRINCAR := 12.0
-## O que a máquina de carrinho rende a cada volta. Ela leva um pet por vez.
-const MOEDAS_CARRINHO := 10
+## Segundos que o pet passa na almofada da máquina de carinho até ganhar o carinho.
+const TEMPO_MAQUINA := 3.0
 
 const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2,
 	"vacina": 2.5, "tratamento": 5.0, "castracao": 6.0, "emergencia": 5.0, "aula": 7.0,
@@ -215,7 +215,7 @@ const ITENS := {
 	"caminhas": {"nome": "Caminhas macias", "faz": "nos espaços, a satisfação cai mais devagar", "preco": 180, "nivel": 5},
 	"aspirador": {"nome": "Aspirador robô", "faz": "limpa sozinho xixi e cocô, sem salário, mas devagar", "preco": 350, "nivel": 5},
 	"viveiro": {"nome": "Viveiro para pássaros", "faz": "chegam pássaros, com diária de 70 moedas", "preco": 300, "nivel": 6},
-	"carrinho": {"nome": "Máquina de carrinho", "faz": "na área comum, um pet por vez dá uma volta que rende 10 moedas", "preco": 250, "nivel": 6},
+	"carinho": {"nome": "Máquina de carinho", "faz": "na área comum, faz carinho em um pet por vez, igual ao seu", "preco": 250, "nivel": 6},
 	"tunel": {"nome": "Túnel de brincar", "faz": "brincadeira na metade do tempo", "preco": 200, "nivel": 7},
 	"vasos": {"nome": "Vasos de plantas", "faz": "a gorjeta sobe de 20% para 30%", "preco": 220, "nivel": 7},
 	"musica": {"nome": "Música calma", "faz": "mais tempo para separar os pets", "preco": 200, "nivel": 8},
@@ -237,6 +237,9 @@ const ITENS := {
 	"estrelas": {"nome": "Placa de cinco estrelas", "faz": "todas as diárias sobem mais 15%", "preco": 8000, "nivel": 20},
 	"fazenda": {"nome": "Fazenda", "faz": "animais e horta, com até 300 moedas por dia", "preco": 3000, "nivel": 20, "exige": "terreno", "anexo": true},
 }
+
+## Itens que saíram do jogo e o que ganhou, no lugar, quem já os tinha comprado.
+const ITENS_TROCADOS := {"carrinho": "carinho"}
 
 ## Nível em que o resto é liberado. O que não está aqui nem em ITENS vale desde o começo.
 const NIVEL_DE := {
