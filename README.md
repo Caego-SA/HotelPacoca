@@ -41,9 +41,9 @@ A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem
 - **Parque dos pets (nível 12):** um segundo lugar para brincar, longe da área comum.
 - **Fazenda (nível 20, 3.000 moedas):** fica depois do parque, com vacas, ovelhas, porcos, galinhas e uma horta. Cada um dos cinco lugares dá uma colheita por dia, com E, e todas juntas rendem 300 moedas.
 
-## Máquina de carrinho
+## Máquina de carinho
 
-A partir do nível 6, a loja vende a máquina de carrinho (250 moedas), que fica na área comum. Quem chega para brincar com a máquina livre dá uma volta nela, um pet por vez, e cada volta rende 10 moedas na hora.
+A partir do nível 6, a loja vende a máquina de carinho (250 moedas), que fica na área comum. Ela chama um pet por vez para a almofada, e uma mão de luva faz carinho nele. Vale o mesmo que o carinho do jogador e entra na conta dos 3 carinhos por dia de cada pet. O pet continua a brincar enquanto isso. Ela ocupou o lugar da máquina de carrinho: quem tinha comprado uma ficou com a outra.
 
 ## Aspirador robô
 
