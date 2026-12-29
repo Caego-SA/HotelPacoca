@@ -31,6 +31,7 @@ func _rodar() -> void:
 	await _testar_ala()
 	await _testar_maquina_de_carinho()
 	await _testar_aspirador()
+	await _testar_temperatura()
 	_testar_desafios()
 	await _testar_especies_novas()
 	await _testar_partes_juntas()
@@ -1303,6 +1304,73 @@ func _testar_aspirador() -> void:
 
 
 ## Um cão no espaço 0, com o banheiro sujo e uma sujeira no chão da recepção.
+func _testar_temperatura() -> void:
+	_confere(Regras.previsao(7, 1) == Regras.FORA_NO_PRIMEIRO_DIA, "o primeiro dia é ameno")
+	for semente in 20:
+		for dia in range(1, 30):
+			var graus := Regras.previsao(semente, dia)
+			_confere(graus == Regras.previsao(semente, dia), "a previsão não muda ao recarregar")
+			# No pior momento de cada dia, o ar ainda precisa vencer a temperatura de fora.
+			for lado: int in [-1, 1]:
+				var limite := Regras.CONFORTO_ATE if lado < 0 else Regras.CONFORTO_DE
+				_confere((Regras.temperatura_dentro(limite, graus, lado, 1.0) - limite) * lado > 0.0, "o ar dá conta de %d graus" % graus)
+
+	var h := _hotel()
+	h.partida.dia = _dia_de("sol", 7)
+	_abrir(h, [_hospede("cao"), _hospede("cao")])
+	for p in h.pets:
+		p.hospede.pedidos.clear()
+	var avisos: Array[String] = []
+	h.aviso.connect(func(texto: String) -> void: avisos.append(texto))
+	var antes := h.pets[0].satisfacao
+	h.avancar(20)
+	_confere(h.temperatura > Regras.TEMPERATURA_INICIAL and h.pets[0].satisfacao == antes, "o hotel esquenta, mas no conforto ninguém perde nada")
+	h.avancar(100)
+	_confere(Regras.graus_de_incomodo(h.temperatura) > 0.0 and h.pets[0].satisfacao < antes, "o calor incomoda os pets")
+	_confere(avisos.filter(func(t: String) -> bool: return "1 para esfriar" in t).size() == 1, "um só aviso, com a tecla certa")
+	h.pets[1].lugar = Pet.Lugar.AREA
+	h.pets[1].area = 1
+	_confere(h.incomodo_da_temperatura(h.pets[1]) == 0.0 and h.incomodo_da_temperatura(h.pets[0]) > 0.0, "no parque, ao ar livre, a temperatura do hotel não conta")
+	h.pets[1].area = 0
+	h.pets[1].lugar = Pet.Lugar.ESPACO
+
+	var tecla := InputEventKey.new()
+	tecla.physical_keycode = KEY_1
+	tecla.pressed = true
+	h._unhandled_input(tecla)
+	_confere(h.ar == -1, "a tecla 1 liga o ar frio")
+	h.avancar(40)
+	_confere(Regras.graus_de_incomodo(h.temperatura) == 0.0, "o ar frio traz o conforto de volta")
+	antes = h.pets[0].satisfacao
+	h.avancar(5)
+	_confere(h.pets[0].satisfacao == antes, "de volta ao conforto, a satisfação para de cair")
+	h.avancar(120)
+	_confere(Regras.graus_de_incomodo(h.temperatura) < 0.0, "esquecido ligado, o ar passa do ponto")
+	_confere(avisos.any(func(t: String) -> bool: return "2 para desligar" in t), "e o aviso manda desligar")
+	h.encerrar_dia()
+	h.ligar_ar(1)
+	_confere(h.ar == -1, "fora do dia, o ar não muda")
+	h.preparar()
+	_confere(h.ar == 0, "o ar desliga de um dia para o outro")
+	h.abrir_hotel()
+	_confere(h.temperatura == Regras.TEMPERATURA_INICIAL, "e o dia começa agradável")
+	h.free()
+
+	# Um dia frio pede o ar quente, também no hotel com tudo liberado pelo código.
+	h = _hotel()
+	h.partida.usar_codigo("hotel")
+	h.partida.dia = _dia_de("chuva", 7)
+	h.preparar()
+	h.abrir_hotel()
+	h.avancar(120)
+	_confere(Regras.graus_de_incomodo(h.temperatura) < 0.0, "com o código, a temperatura continua a ser do jogador")
+	h.ligar_ar(1)
+	h.avancar(60)
+	_confere(Regras.graus_de_incomodo(h.temperatura) == 0.0, "o ar quente resolve o frio")
+	h.free()
+	await process_frame
+
+
 func _com_sujeira(itens: Array) -> Hotel:
 	var h := _hotel()
 	h.partida.itens.assign(itens)

@@ -6,6 +6,7 @@ const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brinc
 	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "castracao": Color("7d7426"), "emergencia": Color("d6392f"), "aula": Color("5c62c4"),
 	"pesadelo": Color("7a4fa8"), "sede": Color("3f8fd2"), "frio": Color("4a9fb5"), "telefone": Color("e58a2b"), "torneira": Color("3f8fd2"),
 	"ovos": Color("e0a526"), "leite": Color("3f8fd2"), "la": Color("9a6fc0"), "colheita": Color("4f9d69"), "trufas": Color("7a5236")}
+const COR_CALOR := Color("e2622b")
 const TINTA := Color("5b3a21")
 
 var hotel: Hotel
@@ -94,6 +95,15 @@ func _desenhar_pet(p: Pet) -> void:
 	draw_rect(barra.grow(2), Color.WHITE)
 	draw_rect(barra, Color("e6d9c4"))
 	draw_rect(Rect2(barra.position, Vector2(barra.size.x * p.satisfacao / 100.0, barra.size.y)), cor_satisfacao(p.satisfacao))
+	var graus := hotel.incomodo_da_temperatura(p)
+	if graus != 0.0:
+		# Ao lado da barra, para não se misturar com os pedidos.
+		var lado := c - Vector2(38, 0)
+		draw_circle(lado, 12, Color.WHITE, true, -1, true)
+		draw_circle(lado, 10.5, COR_CALOR if graus > 0.0 else COR_PEDIDO.frio, true, -1, true)
+		draw_set_transform(lado, 0.0, Vector2.ONE * 0.75)
+		icone(self, "calor" if graus > 0.0 else "frio", Vector2.ZERO)
+		draw_set_transform(Vector2.ZERO)
 	c.y -= 26
 	if p.rival != null:
 		var pulso := 18.0 + 3.0 * sin(p.tempo * 12.0)
@@ -194,6 +204,15 @@ static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 				for s: float in [-1.0, 1.0]:
 					for lado: float in [-0.7, 0.7]:
 						em.draw_line(c + d * s * 0.55, c + d * s * 0.55 + (d * s * 0.4).rotated(lado), b, 1.6, true)
+		"desligar":
+			em.draw_arc(c, 7.0, -PI / 2 + 0.6, PI * 1.5 - 0.6, 20, b, 2.2, true)
+			em.draw_line(c + Vector2(0, -9), c + Vector2(0, -1), b, 2.2, true)
+		"calor":
+			# Sol com os raios.
+			em.draw_circle(c, 4.6, b, true, -1, true)
+			for i in 8:
+				var d := Vector2.UP.rotated(TAU * i / 8.0)
+				em.draw_line(c + d * 6.8, c + d * 10.0, b, 2.0, true)
 		"telefone":
 			em.draw_arc(c + Vector2(0, 4), 8.0, PI + 0.3, TAU - 0.3, 16, b, 4.0, true)
 			for x in [-7, 7]:

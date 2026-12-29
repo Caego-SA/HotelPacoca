@@ -148,6 +148,8 @@ var _banco: Node3D
 ## O braço da máquina de carinho, com a mão, e há quantos segundos ele afaga alguém.
 var _braco: Node3D
 var _afago := 0.0
+## A luz acesa nos aparelhos de ar, para cada modo ligado: -1 frio e 1 quente.
+var _luzes_do_ar := {}
 
 
 ## Os do prédio vão da esquerda para a direita; os da ala, da passagem para o fundo.
@@ -569,6 +571,7 @@ func _ready() -> void:
 	_montar_itens()
 	_montar_enfeites()
 	_montar_festa()
+	_montar_ar()
 
 	# Só o que aparece e some fica separado; cada grupo desses também vira uma malha.
 	var variaveis: Array[Node3D] = []
@@ -591,6 +594,7 @@ func _ready() -> void:
 	variaveis.append(_banco)
 	variaveis.append(_braco)
 	variaveis.append(_festa)
+	variaveis.append_array(_luzes_do_ar.values())
 	variaveis.append(_jardim_leste)
 	variaveis.append(_beira_leste)
 	variaveis.append(_jardim_oeste)
@@ -979,6 +983,26 @@ func _montar_festa() -> void:
 			var p := Vector3(x + (i - 1) * 0.28, 2.0 + 0.3 * (i % 2), 6.7)
 			Formas.caixa(_festa, Vector3(0.02, p.y, 0.02), Vector3(p.x, p.y / 2.0, p.z), CREME)
 			Formas.esfera(_festa, 0.26, p, Color(["e4572e", "ffc928", "3f8fd2"][i]), Vector3(1, 1.2, 1))
+
+
+## Os aparelhos de ar, na parede do fundo, acima dos números de metade dos espaços.
+func _montar_ar() -> void:
+	var cores := {-1: Color(0.35, 0.72, 0.95), 1: Color(0.95, 0.45, 0.2)}
+	for modo: int in cores:
+		_luzes_do_ar[modo] = Node3D.new()
+		_luzes_do_ar[modo].visible = false
+		add_child(_luzes_do_ar[modo])
+	for i in range(1, Regras.ESPACOS_PREDIO, 2):
+		var c := Vector3(centro_espaco(i).x + 0.75, 2.17, -6.84)
+		Formas.caixa(self, Vector3(1.0, 0.34, 0.3), c, CREME)
+		Formas.caixa(self, Vector3(0.86, 0.06, 0.32), c + Vector3(0, -0.1, 0), Color("9aa5ab"))
+		for modo: int in cores:
+			Formas.caixa(_luzes_do_ar[modo], Vector3(0.94, 0.16, 0.36), c + Vector3(0, -0.12, 0), cores[modo])
+
+
+func mostrar_ar(modo: int) -> void:
+	for m: int in _luzes_do_ar:
+		_luzes_do_ar[m].visible = m == modo
 
 
 func _montar_enfeites() -> void:

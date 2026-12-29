@@ -110,6 +110,26 @@ const REPUTACAO_FISCAL := 3
 ## Segundos depois da chegada em que cada pet suja de novo nos dias de chuva.
 const SUJEIRA_CHUVA := 220.0
 
+## Temperatura, em graus. A de dentro começa agradável e vai ficando igual à de fora, a não ser que
+## o jogador ligue o ar: -1 esfria, 0 desliga e 1 aquece. O ar é forte e, esquecido ligado, passa do ponto.
+const TEMPERATURA_INICIAL := 22.0
+const CONFORTO_DE := 19.0
+const CONFORTO_ATE := 25.0
+## Segundos que o hotel demora para acompanhar a temperatura de fora.
+const DEMORA_CLIMA := 130.0
+## Graus por segundo que o ar soma ou tira.
+const FORCA_DO_AR := 0.24
+## Satisfação perdida por segundo a cada grau fora do conforto, e o limite dela.
+const PERDA_POR_GRAU := 0.05
+const PERDA_TEMPERATURA_MAXIMA := 0.3
+## Quanto faz lá fora no meio do dia. O primeiro dia é ameno, para aprender sem pressa;
+## sol e chuva têm a sua temperatura, e os outros dias sorteiam uma da lista.
+const FORA_NO_PRIMEIRO_DIA := 27.0
+const FORA_NO_EVENTO := {"sol": 35.0, "chuva": 11.0}
+const FORA_SORTEADA := [7.0, 12.0, 23.0, 30.0, 34.0]
+## De quanto a manhã e o fim da tarde são mais frescos do que o meio do dia.
+const QUEDA_DO_DIA := 4.0
+
 ## Amizade: um coração por dia muito satisfeito, e outro para quem ganhou todos os carinhos.
 const CORACOES_MAXIMO := 5
 const CARINHOS_POR_DIA := 3
@@ -296,6 +316,34 @@ static func evento(semente: int, dia: int) -> String:
 	if ciclo > 0 and ordem[0] == _ordem_eventos(semente, ciclo - 1)[-1]:
 		ordem.insert(1, ordem.pop_front())
 	return ordem[(dia - 2) % tamanho]
+
+
+## A temperatura de fora no meio do dia. Depende só da semente e do dia, como o acontecimento.
+static func previsao(semente: int, dia: int) -> float:
+	if dia < 2:
+		return FORA_NO_PRIMEIRO_DIA
+	var sorteio := RandomNumberGenerator.new()
+	sorteio.seed = hash(["temperatura", semente, dia])
+	return FORA_NO_EVENTO.get(evento(semente, dia), FORA_SORTEADA[sorteio.randi_range(0, FORA_SORTEADA.size() - 1)])
+
+
+## A temperatura de fora na parte dada do dia, de 0 a 1.
+static func temperatura_fora(semente: int, dia: int, parte: float) -> float:
+	return previsao(semente, dia) - QUEDA_DO_DIA * (1.0 - sin(PI * clampf(parte, 0.0, 1.0)))
+
+
+## A temperatura de dentro depois de `dt` segundos com o ar no modo dado.
+static func temperatura_dentro(dentro: float, fora: float, ar: int, dt: float) -> float:
+	return dentro + ((fora - dentro) / DEMORA_CLIMA + ar * FORCA_DO_AR) * dt
+
+
+## Quantos graus passa do conforto: positivo no calor, negativo no frio e 0 quando está agradável.
+static func graus_de_incomodo(temperatura: float) -> float:
+	return maxf(0.0, temperatura - CONFORTO_ATE) + minf(0.0, temperatura - CONFORTO_DE)
+
+
+static func perda_temperatura(temperatura: float) -> float:
+	return minf(PERDA_TEMPERATURA_MAXIMA, absf(graus_de_incomodo(temperatura)) * PERDA_POR_GRAU)
 
 
 static func _ordem_eventos(semente: int, ciclo: int) -> Array:

@@ -12,6 +12,7 @@ const NOME_SUPRIMENTO := {"racao": "Ração", "racao_especial": "Ração especia
 const NOME_SERVICO := {"vacina": "Vacinas", "tratamento": "Tratamentos", "castracao": "Castrações", "emergencia": "Emergências"}
 ## Altura das três colunas da preparação: com o desafio do dia, a tela ainda cabe em 720.
 const ALTURA_LISTAS := 470.0
+const COR_FRIO := Color("2f7fa3")
 const TRANCADO := Color("a8967f")
 
 var hotel: Hotel
@@ -23,6 +24,12 @@ var _relogio: Label
 var _quantias := {}
 var _icones := {}
 var _evento: Label
+var _dentro: Label
+var _sensacao: Label
+var _fora: Label
+## Os botões do ar, na ordem esfriar, desligar e aquecer, e o estilo de cada um ligado e desligado.
+var _botoes_ar: Array[Button] = []
+var _ar_mostrado := 99
 var _dica: Label
 var _ficha: PanelContainer
 var _ficha_texto: Label
@@ -117,6 +124,7 @@ func _montar_hud() -> void:
 	_nivel = _rotulo(esquerda, "", 16, DESTAQUE)
 	_reputacao = _barra_reputacao(esquerda)
 	_evento = _rotulo(esquerda, "", 15, SUAVE)
+	_montar_temperatura(esquerda)
 	var canto: PanelContainer = _painel_fixo(Control.PRESET_BOTTOM_RIGHT, 15).get_parent()
 	canto.get_child(0).queue_free()
 	var metas := _coluna(canto, 3)
@@ -136,6 +144,55 @@ func _montar_hud() -> void:
 	_avisos.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_avisos.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hud.add_child(_avisos)
+
+
+## Quantos graus faz e os botões do ar, que também atendem pelas teclas 1, 2 e 3.
+func _montar_temperatura(pai: Control) -> void:
+	var graus := _linha(pai, 10)
+	graus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dentro = _rotulo(graus, "", 22)
+	_sensacao = _rotulo(graus, "", 15, SUAVE)
+	_sensacao.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_fora = _rotulo(pai, "", 15, SUAVE)
+	var botoes := _linha(pai, 4)
+	botoes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in 3:
+		var b := Button.new()
+		b.text = str(i + 1)
+		b.tooltip_text = ["Esfriar", "Desligar o ar", "Aquecer"][i]
+		b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		b.custom_minimum_size = Vector2(52, 32)
+		b.add_theme_font_size_override("font_size", 16)
+		b.draw.connect(func() -> void:
+			var c := Vector2(18, b.size.y / 2.0)
+			b.draw_circle(c, 11.5, [COR_FRIO, SUAVE, Baloes.COR_CALOR][i], true, -1, true)
+			b.draw_set_transform(c, 0.0, Vector2.ONE * 0.85)
+			Baloes.icone(b, ["frio", "desligar", "calor"][i], Vector2.ZERO))
+		b.focus_mode = Control.FOCUS_NONE  # Espaço e Enter continuam a ser do jogo.
+		b.pressed.connect(hotel.ligar_ar.bind(i - 1))
+		botoes.add_child(b)
+		_botoes_ar.append(b)
+
+
+func _atualizar_temperatura() -> void:
+	var graus := Regras.graus_de_incomodo(hotel.temperatura)
+	_dentro.text = "%d °C" % roundi(hotel.temperatura)
+	_dentro.add_theme_color_override("font_color", TINTA if graus == 0.0 else (Baloes.COR_CALOR if graus > 0.0 else COR_FRIO))
+	_sensacao.text = "agradável" if graus == 0.0 else ("calor" if graus > 0.0 else "frio")
+	_fora.text = "Lá fora: %d °C" % roundi(hotel.temperatura_fora())
+	if _ar_mostrado == hotel.ar:
+		return
+	_ar_mostrado = hotel.ar
+	for i in _botoes_ar.size():
+		var ligado := i - 1 == hotel.ar
+		var cor: Color = [COR_FRIO, SUAVE, Baloes.COR_CALOR][i] if ligado else Color("f3d9ae")
+		for estado in ["normal", "hover", "pressed"]:
+			var s := _caixa(cor if ligado or estado == "normal" else Color("efc98c"), 4, 8)
+			s.content_margin_left = 8
+			s.content_margin_right = 8
+			_botoes_ar[i].add_theme_stylebox_override(estado, s)
+		for estado in ["font_color", "font_hover_color", "font_pressed_color"]:
+			_botoes_ar[i].add_theme_color_override(estado, Color.WHITE if ligado else TINTA)
 
 
 func _empilhar(rotulo: Label) -> VBoxContainer:
@@ -179,6 +236,7 @@ func _process(_delta: float) -> void:
 		var n: int = hotel.partida.moedas if tipo == "moeda" else e[tipo]
 		_quantias[tipo].text = Regras.com_pontos(n)
 		_quantias[tipo].add_theme_color_override("font_color", TINTA if n > 0 else TRANCADO)
+	_atualizar_temperatura()
 	var acontece := hotel.partida.evento()
 	_evento.visible = acontece != "calmo"
 	_evento.text = Regras.EVENTOS[acontece].nome
@@ -263,6 +321,9 @@ func _descrever(p: Pet) -> String:
 		t += "\nJá sabe " + " e ".join(Regras.TRUQUES.slice(0, p.aulas()))
 	if p.pendente("aula"):
 		t += "\nLeve pela guia até a escola"
+	var graus := hotel.incomodo_da_temperatura(p)
+	if graus != 0.0:
+		t += "\nCom calor" if graus > 0.0 else "\nCom frio"
 	if hotel.vizinho_incomoda(p):
 		t += "\nIncomodado com o vizinho"
 	return t
@@ -451,6 +512,7 @@ func _ajuda(pai: Control) -> void:
 		["E ou espaço", "Cuidar: comida, banho, remédio, limpeza, separar, carinho"],
 		["Q", "Pegar o pet pela guia, ou deixá-lo no lugar"],
 		["R", "Dar um petisco, quando tiver"],
+		["1, 2 e 3", "Ar do hotel: esfriar, desligar e aquecer"],
 		["Esc ou P", "Pausar"],
 		["M", "Ligar ou desligar o som"],
 	]:
@@ -496,6 +558,12 @@ func _comprar(compra: Callable) -> void:
 	_trocar_tela()
 
 
+func _previsao() -> String:
+	var graus := Regras.previsao(hotel.partida.semente, hotel.partida.dia)
+	var incomodo := Regras.graus_de_incomodo(graus)
+	return "Lá fora: até %d °C, %s" % [roundi(graus), "agradável" if incomodo == 0.0 else ("vai esquentar" if incomodo > 0.0 else "vai esfriar")]
+
+
 func _tela_preparar() -> void:
 	var j := hotel.partida
 	var v := _janela(1180)
@@ -511,7 +579,8 @@ func _tela_preparar() -> void:
 	v.add_child(faixa)
 	var frase := _linha(faixa, 12)
 	_rotulo(frase, hoje.nome, 20, DESTAQUE)
-	_rotulo(frase, hoje.faz, 17)
+	_esticar(_rotulo(frase, hoje.faz, 17))
+	_rotulo(frase, _previsao(), 17)
 	if j.liberado("desafio"):
 		_faixa_desafio(v)
 

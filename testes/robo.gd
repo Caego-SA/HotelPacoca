@@ -6,6 +6,8 @@ var descuidado := false
 ## Segundos parado antes de cada decisão, como uma pessoa.
 var hesitacao := 0.0
 var _pensando := 0.0
+## Sem isto, ele nunca mexe no ar, para comparar.
+var cuida_do_ar := true
 var dias := 3
 var _plano: Array[Dictionary] = []
 var _parado := 0.0
@@ -69,6 +71,8 @@ func comprar() -> void:
 func decidir(dt: float) -> void:
 	var eu := hotel.jogador
 	eu.comando = Vector2.ZERO
+	if cuida_do_ar and not descuidado:
+		_cuidar_do_ar()
 	if eu.ocupada():
 		return
 	if hotel.pode_encerrar():
@@ -105,6 +109,15 @@ func decidir(dt: float) -> void:
 		eu.apertar_cuidar()
 	else:
 		eu.apertar_guia()
+
+
+## Como uma pessoa: só mexe quando os pets reclamam, e desliga quando volta ao meio do conforto.
+func _cuidar_do_ar() -> void:
+	var graus := Regras.graus_de_incomodo(hotel.temperatura)
+	if graus != 0.0:
+		hotel.ligar_ar(-1 if graus > 0.0 else 1)
+	elif (hotel.temperatura - Regras.TEMPERATURA_INICIAL) * hotel.ar > 0.0:
+		hotel.ligar_ar(0)
 
 
 func _planejar() -> void:
