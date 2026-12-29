@@ -29,7 +29,7 @@ func _rodar() -> void:
 	await _testar_expansao()
 	await _testar_fazenda()
 	await _testar_ala()
-	await _testar_carrinho()
+	await _testar_maquina_de_carinho()
 	await _testar_aspirador()
 	_testar_desafios()
 	await _testar_especies_novas()
@@ -1136,64 +1136,78 @@ func _testar_codigo() -> void:
 	await process_frame
 
 
-## A máquina de carrinho: comprada no nível 6, leva um pet por vez, e cada volta rende moedas.
-func _testar_carrinho() -> void:
-	# Um jogo salvo de antes da máquina, já depois do nível dela.
+## A máquina de carinho: comprada no nível 6, afaga um pet por vez, como o jogador faria.
+func _testar_maquina_de_carinho() -> void:
 	var p := Partida.new()
 	p.nivel = 5
 	p.moedas = 1000
-	p.itens.assign(["tenis", "tunel"])
-	p = Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados())))
-	_confere(not p.comprar_item("carrinho") and p.moedas == 1000, "a máquina de carrinho espera o nível 6")
+	_confere(not p.comprar_item("carinho") and p.moedas == 1000, "a máquina de carinho espera o nível 6")
 	p.nivel = 6
-	_confere(p.comprar_item("carrinho") and p.moedas == 1000 - Regras.ITENS.carrinho.preco, "o nível 6 libera a máquina de carrinho")
-	_confere("carrinho" in Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados()))).itens, "a máquina de carrinho fica salva")
+	_confere(p.comprar_item("carinho") and p.moedas == 1000 - Regras.ITENS.carinho.preco, "o nível 6 libera a máquina de carinho")
+	_confere("carinho" in Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados()))).itens, "a máquina de carinho fica salva")
+
+	# Um jogo salvo com a máquina de carrinho, que saiu do jogo.
+	var antiga: Dictionary = JSON.parse_string(JSON.stringify(p.para_dados()))
+	antiga.itens = ["tenis", "carrinho", "tunel"]
+	p = Partida.de_dados(antiga)
+	_confere(p.itens == ["tenis", "carinho", "tunel"] and p.moedas == 750, "quem tinha a máquina de carrinho fica com a de carinho")
+	antiga.itens = ["carinho", "carrinho"]
+	_confere(Partida.de_dados(antiga).itens == ["carinho"], "a troca não repete a máquina")
+	_confere(p.itens.all(func(id: String) -> bool: return Regras.ITENS.has(id)), "todo item salvo existe na loja")
 
 	for especie: String in Regras.NOME_ESPECIE:
-		var h := _na_area([_brincalhao(especie), _brincalhao(especie)], ["carrinho"])
+		var h := _na_area([_brincalhao(especie), _brincalhao(especie)], ["carinho"])
 		var a := h.pets[0]
 		var b := h.pets[1]
+		h.partida.objetivos = [{"tipo": "carinhos", "meta": 9, "feito": 0, "moedas": 0, "reputacao": 0}]
 		h.avancar(0.1)
-		_confere(a.no_carrinho and not b.no_carrinho, "só um pet por vez vai ao carrinho (%s)" % especie)
-		h.avancar(6.0)
-		_confere(a.sentado and a.position.distance_to(Mapa.CARRINHO) < 0.6, "o pet chega ao assento (%s)" % especie)
-		var antes := h.partida.moedas
-		h.partida.objetivos.clear()
-		h.avancar(Regras.TEMPO_BRINCAR - 5.0)
-		_confere(not a.pendente("brincar") and not b.pendente("brincar"), "a volta de carrinho conta como brincadeira (%s)" % especie)
-		_confere(h.partida.moedas == antes + Regras.MOEDAS_CARRINHO, "só quem andou de carrinho rende moedas (%s)" % especie)
-		_confere(not a.no_carrinho and not a.sentado and h.carrinho_livre(), "no fim da volta, o carrinho fica livre (%s)" % especie)
-		h.avancar(2.0)
-		_confere(a.position.y < 0.05 and absf(a.rotation.x) < 0.05, "o pet volta ao chão (%s)" % especie)
+		_confere(a.na_maquina and not b.na_maquina, "só um pet por vez usa a máquina (%s)" % especie)
+		h.avancar(2.5)
+		_confere(a.na_almofada and a.carinhos == 0, "o pet chega à almofada (%s)" % especie)
+		h.avancar(Regras.TEMPO_MAQUINA)
+		_confere(a.carinhos == 1 and h.partida.objetivos[0].feito == 1 and a.satisfacao > b.satisfacao, "o carinho da máquina vale como o do jogador (%s)" % especie)
+		_confere(not a.na_maquina and b.na_maquina, "depois é a vez do outro (%s)" % especie)
+		h.avancar(1.0)
+		_confere(a.position.y < 0.05, "o pet volta ao chão (%s)" % especie)
+		h.avancar(Regras.TEMPO_BRINCAR - 6.4)
+		_confere(not a.pendente("brincar") and not b.pendente("brincar") and b.carinhos == 1, "a máquina não atrasa a brincadeira (%s)" % especie)
+		h.avancar(120.0)
+		_confere(a.carinhos == Regras.CARINHOS_POR_DIA and b.carinhos == Regras.CARINHOS_POR_DIA and h.maquina_livre(), "a máquina respeita o limite do dia (%s)" % especie)
 		h.free()
 
-	# Com o túnel, a volta dura a metade, e ainda dá tempo de chegar ao assento.
-	var h := _na_area([_brincalhao("cao")], ["carrinho", "tunel"])
+	# Com o túnel, ainda dá tempo de ganhar o carinho durante a brincadeira.
+	var h := _na_area([_brincalhao("cao")], ["carinho", "tunel"])
 	h.pets[0].position = Vector3(4.8, 0, 1.8)
-	h.avancar(4.0)
-	_confere(h.pets[0].sentado, "com o túnel, o pet ainda chega ao assento")
-	# Quem sai pela guia no meio da volta não rende nada e libera a máquina.
-	var moedas := h.partida.moedas
-	h.guiar(h.jogador, h.pets[0])
-	h.avancar(0.1)
-	_confere(h.carrinho_livre() and h.pets[0].position.y == 0.0 and h.pets[0].pendente("brincar") and h.partida.moedas == moedas, "a guia tira o pet do carrinho")
+	h.avancar(6.0)
+	_confere(h.pets[0].carinhos == 1, "com o túnel, o pet ainda ganha o carinho")
 	h.free()
 
-	# Um pet que se estranha com outro desce para isso.
-	h = _na_area([_brincalhao("cao"), _brincalhao("gato")], ["carrinho"])
+	# Quem sai pela guia ou já ganhou carinho do jogador libera a máquina.
+	h = _na_area([_brincalhao("cao")], ["carinho"])
+	h.avancar(3.0)
+	h.guiar(h.jogador, h.pets[0])
 	h.avancar(0.1)
-	_confere(h.pets[0].rival != null and h.carrinho_livre(), "quem se estranha desce do carrinho")
+	_confere(h.maquina_livre() and h.pets[0].position.y == 0.0 and h.pets[0].carinhos == 0, "a guia tira o pet da máquina")
+	h.soltar_na_area(h.jogador)
+	h.avancar(0.1)
+	h.concluir_cuidado("carinho", h.pets[0], h.jogador)
+	h.avancar(0.1)
+	_confere(h.maquina_livre() and h.pets[0].carinhos == 1, "a máquina não repete o carinho do jogador")
+	h.free()
+
+	h = _na_area([_brincalhao("cao"), _brincalhao("gato")], ["carinho"])
+	h.avancar(0.1)
+	_confere(h.pets[0].rival != null and h.maquina_livre(), "quem se estranha não usa a máquina")
 	h.free()
 
 	h = _na_area([_brincalhao("cao")], [])
-	h.avancar(0.1)
-	_confere(h.pets[0].brincando > 0.0 and not h.pets[0].no_carrinho, "sem comprar, ninguém anda de carrinho")
+	h.avancar(8.0)
+	_confere(not h.pets[0].na_maquina and h.pets[0].carinhos == 0, "sem comprar, não há máquina de carinho")
 	h.free()
 
 	# Ninguém atravessa a máquina, e dá para chegar perto de quem está nela.
-	h = _na_area([], ["carrinho"])
-	var perto := h.mapa.corrigir(Mapa.CARRINHO, Pessoa.RAIO)
-	_confere(perto.distance_to(Vector3(Mapa.CARRINHO.x, 0, Mapa.CARRINHO.z)) < Jogador.ALCANCE_PET, "o jogador alcança o carrinho")
+	h = _na_area([], ["carinho"])
+	_confere(h.mapa.corrigir(Mapa.MAQUINA, Pessoa.RAIO).distance_to(Mapa.MAQUINA) < Jogador.ALCANCE_PET, "o jogador alcança a máquina")
 	_confere(_andar_ate(h, Vector3(7.5, 0, 5.4)) and _andar_ate(h, Vector3(11.0, 0, 5.4)), "dá para passar na frente da máquina")
 	h.free()
 	await process_frame
@@ -1207,7 +1221,7 @@ func _testar_aspirador() -> void:
 	antiga.moedas = 1000
 	antiga.itens = ["tenis", "caminhas", "carrinho"]
 	var p := Partida.de_dados(antiga)
-	_confere(p.itens == ["tenis", "caminhas", "carrinho"] and p.moedas == 1000, "jogo salvo antes do aspirador continua valendo")
+	_confere(p.itens == ["tenis", "caminhas", "carinho"] and p.moedas == 1000, "jogo salvo antes do aspirador continua valendo")
 	p.nivel = 4
 	_confere(not p.comprar_item("aspirador") and p.moedas == 1000, "o aspirador espera o nível 5")
 	p.nivel = 5
