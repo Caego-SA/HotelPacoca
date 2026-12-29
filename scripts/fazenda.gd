@@ -1,19 +1,26 @@
 class_name Fazenda
 extends Node3D
-## A fazenda a leste do terreno: os cercados, a horta, os animais e o que está pronto para colher.
+## A fazenda a leste do terreno: os animais, as plantações, o lago, o açougue, o moinho e a distribuição.
 ## O jogador anda pelo caminho do meio e alcança cada lugar por cima da cerca.
 
 ## A cerca que separa a fazenda do terreno, com a porteira no fim do parque.
 const CERCA := 21.55
 const PORTEIRA := 2.5
 const VAO := 1.8
-const LIMITE := 35.4
-const CAMINHO := Rect2(21.6, 1.0, 13.8, 3.0)
+const LIMITE := 52.4
+const CAMINHO := Rect2(21.6, 1.0, 30.8, 3.0)
 ## Para onde a pessoa se vira ao colher, e onde fica o balão.
 const LUGARES := {
 	"ovos": Vector3(24.1, 0, 0.2), "leite": Vector3(28.9, 0, 0.2), "la": Vector3(33.3, 0, 0.2),
 	"colheita": Vector3(24.5, 0, 4.9), "trufas": Vector3(30.0, 0, 4.9),
+	"carne_boi": Vector3(37.1, 0, 0.2), "frango": Vector3(38.75, 0, 0.2), "carne_porco": Vector3(40.4, 0, 0.2),
+	"peixe": Vector3(38.8, 0, 4.9), "milho": Vector3(44.4, 0, 0.2), "trigo": Vector3(44.6, 0, 4.9),
 }
+## Onde se mói o trigo e onde se entrega a carga.
+const TRABALHOS := {"moer": Vector3(49.9, 0, 0.2), "entregar": Vector3(49.9, 0, 4.9)}
+## Quantas caixas cabem na plataforma da distribuição.
+const CAIXAS := 10
+const CORES_CAIXAS := [Color("fff3df"), Color("ef7d2d"), Color("8cc26a"), Color("d9534a"), Color("f2c14e"), Color("7fb8d0")]
 const ALCANCE := 2.3
 ## Por onde cada bicho passeia, a que velocidade, quantos são, a que distância ficam
 ## uns dos outros e quanto a cabeça desce para comer, em graus.
@@ -22,6 +29,7 @@ const BICHOS := {
 	"vaca": {"area": Rect2(27.9, -5.4, 2.0, 5.0), "passo": 0.35, "quantos": 2, "folga": 1.6, "come": 42.0},
 	"ovelha": {"area": Rect2(32.2, -5.6, 2.2, 5.2), "passo": 0.45, "quantos": 3, "folga": 1.15, "come": 45.0},
 	"porco": {"area": Rect2(28.8, 5.0, 2.8, 1.4), "passo": 0.5, "quantos": 2, "folga": 1.2, "come": 25.0},
+	"peixe": {"area": Rect2(37.0, 5.6, 3.6, 0.9), "passo": 0.6, "quantos": 4, "folga": 0.5, "come": 0.0},
 }
 const MADEIRA := Color("9a7358")
 const BRANCO := Color("fbf7ee")
@@ -32,14 +40,19 @@ const METAL := Color("b9c2c7")
 const FOLHA := Color("4d9a58")
 const PALHA := Color("e6c25a")
 
-## Os lugares que podem ser alvo de uma colheita: id -> nó.
+## Os lugares em que se colhe, se mói ou se entrega: id -> nó.
 var lugares := {}
 var dormindo := false
+## Com o moinho trabalhando, as pás giram mais depressa.
+var moendo := false
 ## O que some de cada lugar depois da colheita: id -> nós.
 var _prontos := {}
 ## {no, cabeca, pernas, area, passo, folga, come, alvo, espera, tempo}
 var _bichos: Array[Dictionary] = []
 var _pas: Node3D
+var _entregas: Array[Node3D] = []
+var _carrinho: Node3D
+var _volumes: Array[Node3D] = []
 ## Um sorteio à parte, para os animais não mudarem os outros sorteios do jogo.
 var _sorteio := RandomNumberGenerator.new()
 
@@ -52,6 +65,11 @@ func _ready() -> void:
 		add_child(n)
 		lugares[id] = n
 		_prontos[id] = []
+	for id: String in TRABALHOS:
+		var n := Node3D.new()
+		n.position = TRABALHOS[id]
+		add_child(n)
+		lugares[id] = n
 	var cenario := Node3D.new()
 	add_child(cenario)
 	_montar_chao(cenario)
@@ -59,7 +77,12 @@ func _ready() -> void:
 	_montar_cercados(cenario)
 	_montar_horta(cenario)
 	_montar_trator(cenario)
+	_montar_acougue(cenario)
+	_montar_lago(cenario)
+	_montar_plantacoes(cenario)
 	_montar_moinho(cenario)
+	_montar_distribuicao(cenario)
+	_montar_carrinho()
 	Formas.fundir(cenario)
 	_montar_produtos()
 	for tipo: String in BICHOS:
@@ -74,9 +97,26 @@ func mostrar(colhidos: Array) -> void:
 			n.visible = not id in colhidos
 
 
+## Quantas caixas já estão na plataforma. A última carga pode não caber, mas foi entregue.
+func mostrar_entregues(quantos: int) -> void:
+	for i in _entregas.size():
+		_entregas[i].visible = i < quantos
+
+
+## O carrinho vai na frente de quem o empurra, só dentro da fazenda.
+func levar(quem: Node3D, volumes: int) -> void:
+	_carrinho.visible = volumes > 0 and quem.position.x > CERCA
+	if not _carrinho.visible:
+		return
+	_carrinho.rotation.y = quem.rotation.y
+	_carrinho.position = quem.position + Vector3(0, 0, 0.95).rotated(Vector3.UP, quem.rotation.y)
+	for i in _volumes.size():
+		_volumes[i].visible = i < ceili(volumes / 2.0)
+
+
 ## Os animais passeiam, param para comer e dormem de noite; as pás do moinho não param.
 func mover(dt: float) -> void:
-	_pas.rotate_object_local(Vector3.BACK, dt * 0.7)
+	_pas.rotate_object_local(Vector3.BACK, dt * (4.0 if moendo else 0.7))
 	for b in _bichos:
 		b.tempo += dt
 		var no: Node3D = b.no
@@ -135,25 +175,25 @@ func _ponto_livre(b: Dictionary) -> Vector2:
 # --- Cenário ---
 
 func _montar_chao(pai: Node3D) -> void:
-	Formas.piso(pai, "grama", Rect2(CERCA, -7.0, 14.0, 14.0), 0.0, 4.0)
-	Formas.caixa(pai, Vector3(14.0, 0.1, 14.2), Vector3(28.5, -0.06, 0), Color("b9a68a"))
+	Formas.piso(pai, "grama", Rect2(CERCA, -7.0, 31.0, 14.0), 0.0, 4.0)
+	Formas.caixa(pai, Vector3(31.0, 0.1, 14.2), Vector3(37.0, -0.06, 0), Color("b9a68a"))
 	var terra := Color("d3ab78")
-	Formas.caixa(pai, Vector3(CAMINHO.size.x + 0.4, 0.03, 2.3), Vector3(28.3, 0.01, PORTEIRA), terra)
-	for x in range(22, 36, 2):
+	Formas.caixa(pai, Vector3(CAMINHO.size.x + 0.4, 0.03, 2.3), Vector3(36.8, 0.01, PORTEIRA), terra)
+	for x in range(22, 52, 2):
 		Formas.caixa(pai, Vector3(0.8, 0.03, 0.1), Vector3(x + 0.3, 0.02, PORTEIRA - 0.6 + 0.4 * (x % 4)), terra.darkened(0.1))
 	# A cerca em volta, com a porteira no lado do parque, e a do jardim, que cresce junto.
 	Mapa.cerca(pai, Vector3(CERCA, 0, -7.1), Vector3(CERCA, 0, PORTEIRA - VAO / 2.0))
 	Mapa.cerca(pai, Vector3(CERCA, 0, PORTEIRA + VAO / 2.0), Vector3(CERCA, 0, 7.1))
-	Mapa.cerca(pai, Vector3(CERCA, 0, -7.1), Vector3(35.6, 0, -7.1))
-	Mapa.cerca(pai, Vector3(CERCA, 0, 7.1), Vector3(35.6, 0, 7.1))
-	Mapa.cerca(pai, Vector3(35.6, 0, -7.1), Vector3(35.6, 0, 7.1))
-	Mapa.cerca(pai, Vector3(26, 0, 13.5), Vector3(40, 0, 13.5))
-	Mapa.cerca(pai, Vector3(40, 0, -9), Vector3(40, 0, 13.5))
+	Mapa.cerca(pai, Vector3(CERCA, 0, -7.1), Vector3(52.6, 0, -7.1))
+	Mapa.cerca(pai, Vector3(CERCA, 0, 7.1), Vector3(52.6, 0, 7.1))
+	Mapa.cerca(pai, Vector3(52.6, 0, -7.1), Vector3(52.6, 0, 7.1))
+	Mapa.cerca(pai, Vector3(26, 0, 13.5), Vector3(57, 0, 13.5))
+	Mapa.cerca(pai, Vector3(57, 0, -9), Vector3(57, 0, 13.5))
 	# A porteira: dois mourões e a placa.
 	for lado: float in [-1.0, 1.0]:
 		Formas.caixa(pai, Vector3(0.26, 1.5, 0.26), Vector3(CERCA, 0.75, PORTEIRA + lado * (VAO / 2.0 + 0.1)), MADEIRA)
 		Formas.caixa(pai, Vector3(0.36, 0.1, 0.36), Vector3(CERCA, 1.53, PORTEIRA + lado * (VAO / 2.0 + 0.1)), MADEIRA.darkened(0.2))
-	for p: Vector3 in [Vector3(38.2, 0, -7.0), Vector3(38.0, 0, 2.6), Vector3(37.6, 0, 7.4), Vector3(24.0, 0, 10.6), Vector3(33.0, 0, 10.8)]:
+	for p: Vector3 in [Vector3(55.0, 0, -6.0), Vector3(55.4, 0, 0.4), Vector3(54.8, 0, 6.6), Vector3(41.5, 0, 10.6), Vector3(49.0, 0, 10.8), Vector3(24.0, 0, 10.6), Vector3(33.0, 0, 10.8)]:
 		Formas.cilindro(pai, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), MADEIRA)
 		Formas.esfera(pai, 1.0, p + Vector3(0, 2.0, 0), Color("7fb58a"))
 		Formas.esfera(pai, 0.62, p + Vector3(0.6, 1.6, 0.3), Color("a5c77f"))
@@ -225,7 +265,8 @@ func _montar_cercados(pai: Node3D) -> void:
 	Formas.caixa(pai, Vector3(0.42, 0.26, 1.1), Vector3(28.15, 0.15, 5.9), MADEIRA)
 	Formas.caixa(pai, Vector3(0.3, 0.05, 0.95), Vector3(28.15, 0.28, 5.9), Color("e9b872"))
 
-	for texto: Array in [["Galinheiro", 24.2, 1.45], ["Vacas", 28.9, 1.45], ["Ovelhas", 33.3, 1.45], ["Horta", 24.5, 3.55], ["Porcos", 30.0, 3.55]]:
+	for texto: Array in [["Galinheiro", 24.2, 1.45], ["Vacas", 28.9, 1.45], ["Ovelhas", 33.3, 1.45], ["Horta", 24.5, 3.55], ["Porcos", 30.0, 3.55],
+			["Açougue", 38.75, 1.45], ["Milho", 44.4, 1.45], ["Moinho", 49.9, 1.45], ["Peixes", 38.8, 3.55], ["Trigo", 44.6, 3.55], ["Distribuição", 49.9, 3.55]]:
 		var l := Label3D.new()
 		l.text = texto[0]
 		l.font_size = 56
@@ -296,14 +337,17 @@ func _montar_trator(pai: Node3D) -> void:
 		miolo.rotation_degrees = Vector3(90, f[1], 0)
 
 
-## O moinho fica fora da cerca, do lado leste, para não tapar nada.
+## O moinho da farinha, com as pás para o caminho.
 func _montar_moinho(pai: Node3D) -> void:
-	var m := Vector3(37.5, 0, -2.4)
-	Formas.cilindro(pai, 0.95, 0.6, 3.2, m + Vector3(0, 1.6, 0), BRANCO)
-	Formas.cilindro(pai, 0.75, 0.05, 0.8, m + Vector3(0, 3.6, 0), Color("c4562f"))
-	Formas.caixa(pai, Vector3(0.5, 0.9, 0.1), m + Vector3(0, 0.45, 0.93), MADEIRA)
+	_cercado(pai, Rect2(47.4, -6.8, 4.9, 7.6))
+	Formas.caixa(pai, Vector3(4.7, 0.02, 7.4), Vector3(49.85, 0.02, -3.0), Color("cdb48a"))
+	var m := Vector3(49.9, 0, -3.4)
+	Formas.cilindro(pai, 1.15, 0.72, 3.0, m + Vector3(0, 1.5, 0), BRANCO)
+	Formas.cilindro(pai, 1.2, 1.15, 0.3, m + Vector3(0, 0.15, 0), METAL.darkened(0.15))
+	Formas.cilindro(pai, 0.9, 0.05, 0.85, m + Vector3(0, 3.4, 0), Color("c4562f"))
+	Formas.caixa(pai, Vector3(0.62, 1.05, 0.1), m + Vector3(0, 0.55, 1.1), MADEIRA)
 	_pas = Node3D.new()
-	_pas.position = m + Vector3(0, 2.8, 0.85)
+	_pas.position = m + Vector3(0, 2.7, 1.05)
 	_pas.rotation_degrees.x = -12
 	add_child(_pas)
 	for i in 4:
@@ -314,6 +358,124 @@ func _montar_moinho(pai: Node3D) -> void:
 		Formas.caixa(pa, Vector3(0.42, 1.2, 0.03), Vector3(0.2, 1.05, 0.02), Color("f3dc9c"))
 	Formas.esfera(_pas, 0.16, Vector3(0, 0, 0.05), MADEIRA)
 	Formas.fundir(_pas)
+	# As pedras de moer e os sacos de farinha, perto da cerca.
+	Formas.cilindro(pai, 0.55, 0.55, 0.24, Vector3(49.9, 0.14, -0.35), METAL)
+	Formas.cilindro(pai, 0.46, 0.46, 0.18, Vector3(49.9, 0.35, -0.35), METAL.darkened(0.12))
+	Formas.cilindro(pai, 0.12, 0.12, 0.03, Vector3(49.9, 0.45, -0.35), PALHA)
+	for p: Vector3 in [Vector3(51.2, 0, -0.5), Vector3(51.75, 0, -0.35), Vector3(51.45, 0, -1.0), Vector3(48.3, 0, -0.6)]:
+		_saco(pai, p, BRANCO)
+
+
+func _saco(pai: Node3D, p: Vector3, cor: Color) -> void:
+	Formas.esfera(pai, 0.27, p + Vector3(0, 0.24, 0), cor, Vector3(1, 1.05, 0.85))
+	Formas.cilindro(pai, 0.07, 0.13, 0.12, p + Vector3(0, 0.55, 0), cor.darkened(0.08))
+
+
+## Um engradado de madeira com o que houver dentro na cor dada.
+func _engradado(pai: Node3D, p: Vector3, cor: Color, tamanho := Vector3(0.5, 0.3, 0.42)) -> void:
+	Formas.caixa(pai, tamanho, p + Vector3(0, tamanho.y / 2.0, 0), MADEIRA.lightened(0.2))
+	Formas.caixa(pai, Vector3(tamanho.x - 0.08, 0.06, tamanho.z - 0.08), p + Vector3(0, tamanho.y, 0), cor)
+
+
+## O açougue: as carnes já vêm prontas, em uma bancada para cada uma. Os animais da fazenda não saem dos cercados.
+func _montar_acougue(pai: Node3D) -> void:
+	Formas.caixa(pai, Vector3(5.2, 0.03, 7.6), Vector3(38.75, 0.015, -3.0), Color("dfe5e8"))
+	var c := Vector3(38.75, 0, -4.4)
+	Formas.caixa(pai, Vector3(4.6, 1.9, 3.2), c + Vector3(0, 0.95, 0), BRANCO)
+	Formas.caixa(pai, Vector3(4.9, 0.16, 3.5), c + Vector3(0, 1.96, 0), Color("4f7ea8"))
+	Formas.caixa(pai, Vector3(1.0, 1.4, 0.08), c + Vector3(-1.3, 0.7, 1.62), METAL)
+	Formas.caixa(pai, Vector3(0.08, 0.4, 0.12), c + Vector3(-0.95, 0.75, 1.66), PRETO)
+	Formas.caixa(pai, Vector3(1.9, 0.8, 0.08), c + Vector3(0.95, 1.05, 1.62), Color("a8dcec"))
+	for i in 8:
+		Formas.caixa(pai, Vector3(0.58, 0.07, 1.0), c + Vector3(-2.03 + i * 0.58, 1.62, 2.05), VERMELHO if i % 2 == 0 else BRANCO).rotation_degrees.x = 20
+	for x: float in [37.1, 38.75, 40.4]:
+		Formas.caixa(pai, Vector3(1.3, 0.62, 0.7), Vector3(x, 0.31, 0.0), Color("8fb6cc"))
+		Formas.caixa(pai, Vector3(1.4, 0.07, 0.8), Vector3(x, 0.65, 0.0), BRANCO)
+
+
+## O lago dos peixes, com um deque.
+func _montar_lago(pai: Node3D) -> void:
+	_cercado(pai, Rect2(36.2, 4.15, 5.2, 2.8))
+	Formas.caixa(pai, Vector3(5.0, 0.04, 2.6), Vector3(38.8, 0.02, 5.55), Color("e0cc96"))
+	Formas.caixa(pai, Vector3(4.6, 0.03, 2.1), Vector3(38.8, 0.04, 5.65), Color("5fb7d6"))
+	Formas.caixa(pai, Vector3(3.9, 0.03, 1.5), Vector3(38.8, 0.045, 5.7), Color("469fc4"))
+	Formas.caixa(pai, Vector3(0.9, 0.1, 1.3), Vector3(38.8, 0.16, 4.8), MADEIRA.lightened(0.15))
+	for x: float in [38.42, 39.18]:
+		Formas.caixa(pai, Vector3(0.1, 0.32, 0.1), Vector3(x, 0.16, 5.4), MADEIRA)
+	for p: Vector4 in [Vector4(36.6, 4.6, 0.24, 0), Vector4(41.0, 4.7, 0.2, 0), Vector4(41.0, 6.6, 0.26, 0), Vector4(36.6, 6.6, 0.2, 0)]:
+		Formas.esfera(pai, p.z, Vector3(p.x, 0.08, p.y), Color("bdb7ab"), Vector3(1.2, 0.7, 1))
+	for p: Vector2 in [Vector2(37.3, 6.3), Vector2(40.3, 5.2), Vector2(40.5, 6.2)]:
+		Formas.cilindro(pai, 0.2, 0.2, 0.02, Vector3(p.x, 0.075, p.y), FOLHA)
+		Formas.esfera(pai, 0.06, Vector3(p.x + 0.04, 0.11, p.y), Color("f28fb0"))
+
+
+## A terra arada e o que sobra dela depois da colheita.
+func _montar_plantacoes(pai: Node3D) -> void:
+	var terra := Color("8d623f")
+	_cercado(pai, Rect2(41.9, -6.8, 5.0, 7.6))
+	Formas.caixa(pai, Vector3(4.8, 0.03, 7.4), Vector3(44.4, 0.02, -3.0), terra.lightened(0.12))
+	for i in 6:
+		Formas.caixa(pai, Vector3(4.5, 0.12, 0.5), Vector3(44.4, 0.06, -6.1 + i * 1.05), terra)
+	_cercado(pai, Rect2(42.0, 4.15, 5.2, 2.8))
+	Formas.caixa(pai, Vector3(5.0, 0.03, 2.6), Vector3(44.6, 0.02, 5.55), terra.lightened(0.12))
+	for i in 5:
+		Formas.caixa(pai, Vector3(4.8, 0.08, 0.3), Vector3(44.6, 0.05, 4.55 + i * 0.5), terra)
+		for j in 16:
+			Formas.caixa(pai, Vector3(0.05, 0.12, 0.05), Vector3(42.35 + j * 0.3, 0.13, 4.55 + i * 0.5), PALHA.darkened(0.1))
+
+
+## A distribuição: a plataforma onde se deixa a carga e o caminhão que a leva.
+func _montar_distribuicao(pai: Node3D) -> void:
+	Formas.caixa(pai, Vector3(4.6, 0.04, 2.8), Vector3(49.9, 0.02, 5.55), Color("a9a7a2"))
+	Formas.caixa(pai, Vector3(3.4, 0.16, 0.85), Vector3(49.9, 0.1, 4.6), MADEIRA.lightened(0.1))
+	for i in 7:
+		Formas.caixa(pai, Vector3(0.24, 0.17, 0.08), Vector3(48.46 + i * 0.48, 0.1, 4.17), Color("ffc928") if i % 2 == 0 else PRETO)
+	var t := Vector3(49.6, 0, 6.1)
+	var verde := Color("2f7d4a")
+	Formas.caixa(pai, Vector3(2.7, 1.15, 1.15), t + Vector3(-0.35, 1.0, 0), BRANCO)
+	Formas.caixa(pai, Vector3(2.72, 0.22, 1.17), t + Vector3(-0.35, 0.72, 0), verde)
+	Formas.caixa(pai, Vector3(3.9, 0.16, 1.0), t + Vector3(0.2, 0.36, 0), PRETO)
+	Formas.caixa(pai, Vector3(0.95, 0.55, 1.1), t + Vector3(1.6, 0.62, 0), verde)
+	Formas.caixa(pai, Vector3(0.65, 0.5, 1.02), t + Vector3(1.45, 1.1, 0), Color("a8dcec"))
+	Formas.caixa(pai, Vector3(0.7, 0.08, 1.1), t + Vector3(1.45, 1.38, 0), verde)
+	for x: float in [-1.2, 1.5]:
+		for z: float in [-0.5, 0.5]:
+			Formas.cilindro(pai, 0.29, 0.29, 0.2, t + Vector3(x, 0.29, z), PRETO).rotation_degrees.x = 90
+			Formas.cilindro(pai, 0.14, 0.14, 0.23, t + Vector3(x, 0.29, z), METAL).rotation_degrees.x = 90
+	# O desenho de uma folha no teto do baú, que é o que se vê de cima.
+	Formas.cilindro(pai, 0.4, 0.4, 0.03, t + Vector3(-0.35, 1.59, 0), verde)
+	Formas.esfera(pai, 0.2, t + Vector3(-0.35, 1.6, 0), Color("a5c77f"), Vector3(1.3, 0.3, 0.8))
+	# Cada entrega enche a plataforma.
+	for i in CAIXAS:
+		var n := Node3D.new()
+		n.visible = false
+		add_child(n)
+		_engradado(n, Vector3(48.6 + (i % 5) * 0.65, 0.18 + 0.33 * floorf(i / 5.0), 4.6), CORES_CAIXAS[i % CORES_CAIXAS.size()])
+		Formas.fundir(n)
+		_entregas.append(n)
+
+
+## O carrinho de mão que o jogador empurra quando há carga.
+func _montar_carrinho() -> void:
+	_carrinho = Node3D.new()
+	_carrinho.visible = false
+	add_child(_carrinho)
+	var corpo := Node3D.new()
+	_carrinho.add_child(corpo)
+	Formas.caixa(corpo, Vector3(0.7, 0.08, 0.85), Vector3(0, 0.4, 0.1), VERMELHO)
+	for lado: float in [-1.0, 1.0]:
+		Formas.caixa(corpo, Vector3(0.05, 0.22, 0.85), Vector3(lado * 0.35, 0.5, 0.1), VERMELHO)
+		Formas.caixa(corpo, Vector3(0.05, 0.05, 0.6), Vector3(lado * 0.28, 0.5, -0.55), MADEIRA)
+		Formas.caixa(corpo, Vector3(0.05, 0.36, 0.05), Vector3(lado * 0.28, 0.18, -0.2), METAL)
+	Formas.caixa(corpo, Vector3(0.7, 0.22, 0.05), Vector3(0, 0.5, 0.52), VERMELHO)
+	Formas.cilindro(corpo, 0.2, 0.2, 0.1, Vector3(0, 0.2, 0.5), PRETO).rotation_degrees.z = 90
+	Formas.fundir(corpo)
+	for i in 6:
+		var n := Node3D.new()
+		_carrinho.add_child(n)
+		_engradado(n, Vector3(-0.16 + 0.32 * (i % 2), 0.45 + 0.23 * floorf(i / 4.0), -0.12 + 0.42 * (floori(i / 2.0) % 2)), CORES_CAIXAS[i], Vector3(0.29, 0.21, 0.38))
+		Formas.fundir(n)
+		_volumes.append(n)
 
 
 ## O que aparece pronto de manhã e some depois de colhido. A lã fica nas ovelhas.
@@ -344,9 +506,62 @@ func _montar_produtos() -> void:
 		if i % 2 == 0:
 			Formas.esfera(horta, 0.25, Vector3(x, 0.28, 6.35), Color("e8862e"), Vector3(1.15, 0.8, 1.15))
 			Formas.cilindro(horta, 0.04, 0.03, 0.14, Vector3(x, 0.52, 6.35), FOLHA)
+	_montar_carnes()
+	var peixes := _pronto("peixe")
+	Formas.caixa(peixes, Vector3(0.62, 0.24, 0.46), Vector3(38.6, 0.33, 4.55), Color("4f7ea8"))
+	Formas.caixa(peixes, Vector3(0.54, 0.05, 0.38), Vector3(38.6, 0.45, 4.55), Color("e6f3f8"))
+	for i in 3:
+		Formas.esfera(peixes, 0.09, Vector3(38.42 + i * 0.18, 0.5, 4.55), Color("e8862e") if i == 1 else Color("8fa9b8"), Vector3(0.7, 0.6, 1.9))
+	Formas.caixa(peixes, Vector3(0.04, 0.04, 1.7), Vector3(39.1, 0.6, 5.2), MADEIRA).rotation_degrees.x = -24
+	var milho := _pronto("milho")
+	for i in 6:
+		for j in 9:
+			_pe_de_milho(milho, Vector3(42.4 + j * 0.5, 0.1, -6.1 + i * 1.05), (i * 5 + j * 3) % 7)
+	var trigo := _pronto("trigo")
+	for i in 5:
+		for j in 16:
+			var p := Vector3(42.35 + j * 0.3, 0.09, 4.55 + i * 0.5)
+			for k: float in [-1.0, 1.0]:
+				var talo := Formas.caixa(trigo, Vector3(0.035, 0.5, 0.035), p + Vector3(k * 0.06, 0.25, k * 0.05), PALHA.darkened(0.08))
+				talo.rotation_degrees.z = -k * 7
+				var espiga := Formas.caixa(trigo, Vector3(0.09, 0.2, 0.09), p + Vector3(k * 0.1, 0.56, k * 0.05), Color("f0c85a"))
+				espiga.rotation_degrees = Vector3(0, 45, -k * 14)
 	for id: String in _prontos:
 		for n: Node3D in _prontos[id]:
 			Formas.fundir(n)
+
+
+func _montar_carnes() -> void:
+	var alto := 0.69
+	var boi := _pronto("carne_boi")
+	for x: float in [36.8, 37.4]:
+		Formas.caixa(boi, Vector3(0.5, 0.03, 0.56), Vector3(x, alto, 0.0), Color("fff3df"))
+		Formas.cilindro(boi, 0.2, 0.2, 0.1, Vector3(x, alto + 0.07, -0.03), Color("f6e3dc")).scale = Vector3(1, 1, 1.2)
+		Formas.cilindro(boi, 0.17, 0.17, 0.12, Vector3(x, alto + 0.07, -0.03), Color("b8322a")).scale = Vector3(1, 1, 1.2)
+		Formas.caixa(boi, Vector3(0.05, 0.13, 0.26), Vector3(x, alto + 0.07, -0.02), Color("fdf3e4"))
+	var frango := _pronto("frango")
+	for x: float in [38.4, 38.75, 39.1]:
+		Formas.esfera(frango, 0.15, Vector3(x, alto + 0.1, -0.08), Color("e9a765"), Vector3(1, 0.85, 1.2))
+		Formas.cilindro(frango, 0.035, 0.035, 0.22, Vector3(x, alto + 0.08, 0.16), Color("fdf3e4")).rotation_degrees.x = 90
+		Formas.esfera(frango, 0.055, Vector3(x, alto + 0.08, 0.28), Color("fdf3e4"))
+	var porco := _pronto("carne_porco")
+	for x: float in [40.1, 40.7]:
+		Formas.cilindro(porco, 0.2, 0.15, 0.4, Vector3(x, alto + 0.17, -0.06), Color("e88a93")).rotation_degrees.x = 90
+		Formas.cilindro(porco, 0.205, 0.205, 0.05, Vector3(x, alto + 0.17, 0.16), Color("fbe4dc")).rotation_degrees.x = 90
+		Formas.cilindro(porco, 0.05, 0.05, 0.09, Vector3(x, alto + 0.17, 0.17), Color("fdf3e4")).rotation_degrees.x = 90
+
+
+func _pe_de_milho(pai: Node3D, p: Vector3, jeito: int) -> void:
+	var alto := 1.15 + 0.05 * jeito
+	Formas.caixa(pai, Vector3(0.06, alto, 0.06), p + Vector3(0, alto / 2.0, 0), FOLHA)
+	for i in 4:
+		var giro := i * 90.0 + jeito * 25.0
+		var folha := Formas.caixa(pai, Vector3(0.09, 0.42, 0.02), p + Vector3(0, 0.35 + i * 0.18, 0) + Vector3(0, 0.1, 0.13).rotated(Vector3.UP, deg_to_rad(giro)), FOLHA.lightened(0.06 * (i % 3)))
+		folha.rotation_degrees = Vector3(42, giro, 0)
+	var espiga := Formas.cilindro(pai, 0.075, 0.045, 0.28, p + Vector3(0.07, alto * 0.72, 0.09), Color("ffcf3a"))
+	espiga.rotation_degrees = Vector3(14, 0, -12)
+	Formas.caixa(pai, Vector3(0.1, 0.16, 0.1), p + Vector3(0.055, alto * 0.62, 0.075), Color("a5c77f"))
+	Formas.caixa(pai, Vector3(0.05, 0.18, 0.05), p + Vector3(0, alto + 0.06, 0), Color("e6c25a"))
 
 
 func _pronto(id: String) -> Node3D:
@@ -371,6 +586,7 @@ func _criar_bicho(tipo: String, i: int) -> void:
 		"ovelha": _ovelha(partes)
 		"porco": _porco(partes)
 		"galinha": _galinha(partes, i)
+		"peixe": _peixe(partes, i)
 	for nome: String in partes:
 		Formas.fundir(partes[nome])
 	var b := {"no": no, "cabeca": partes.cabeca, "pernas": [partes.pernas_a, partes.pernas_b], "area": dados.area,
@@ -468,6 +684,14 @@ func _porco(p: Dictionary) -> void:
 		var orelha := Formas.cilindro(p.cabeca, 0.075, 0.0, 0.16, Vector3(lado * 0.11, 0.19, 0.03), Color("e58a86"))
 		orelha.scale.z = 0.4
 		orelha.rotation_degrees = Vector3(28, 0, -lado * 22)
+
+
+## Só o dorso aparece na superfície do lago.
+func _peixe(p: Dictionary, i: int) -> void:
+	var cor: Color = [Color("ef7d2d"), Color("fbf7ee"), Color("e0a526"), Color("d9534a")][i]
+	Formas.esfera(p.corpo, 0.13, Vector3(0, 0.06, 0), cor, Vector3(0.7, 0.55, 1.9))
+	Formas.caixa(p.corpo, Vector3(0.03, 0.09, 0.14), Vector3(0, 0.14, -0.02), cor.darkened(0.15))
+	Formas.caixa(p.corpo, Vector3(0.2, 0.03, 0.14), Vector3(0, 0.08, -0.3), cor.darkened(0.15)).rotation_degrees.y = 45
 
 
 func _galinha(p: Dictionary, i: int) -> void:

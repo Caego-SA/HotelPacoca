@@ -53,7 +53,7 @@ func _ready() -> void:
 	for faixa in [Rect2(-22, 0.2, 9.4, 13.8), Rect2(-31, -8, 6.2, 22)]:
 		_chuva_da_ala.append(_faixa_de_chuva(faixa, 2.6 if faixa.position.y > 0.0 else 7.0))
 
-	_chuva_da_fazenda = _faixa_de_chuva(Rect2(22, -8, 15, 22), 7.0)
+	_chuva_da_fazenda = _faixa_de_chuva(Rect2(22, -8, 33, 22), 7.0)
 
 	var aro := TorusMesh.new()
 	aro.inner_radius = 0.58

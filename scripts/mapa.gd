@@ -350,7 +350,7 @@ func camera_de() -> float:
 ## Até onde a câmera segue o jogador para a direita.
 func camera_ate() -> float:
 	if _tem_fazenda:
-		return 28.0
+		return 45.0
 	return 14.0 if _tem_terreno else 7.0
 
 
@@ -625,7 +625,7 @@ func _ready() -> void:
 
 
 func _montar_predio() -> void:
-	Formas.piso(self, "grama", Rect2(-36, -25, 92, 50), -0.11, 5.0)
+	Formas.piso(self, "grama", Rect2(-36, -25, 112, 50), -0.11, 5.0)
 	Formas.caixa(self, Vector3(24.8, 0.12, 14.8), Vector3(0, -0.07, 0), Color("b9a68a"))
 	Formas.piso(self, "madeira", Rect2(-12, -7, 24, 14), 0.0, 3.0)
 

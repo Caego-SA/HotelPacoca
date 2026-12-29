@@ -39,7 +39,7 @@ A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem
 
 - **Escola de adestramento (nível 9):** os pets pedem aulas, dadas por você ou pelo adestrador (nível 10). Cada aula ensina um truque, e a terceira forma o pet, que não se estranha com mais ninguém.
 - **Parque dos pets (nível 12):** um segundo lugar para brincar, longe da área comum.
-- **Fazenda (nível 20, 3.000 moedas):** fica depois do parque, com vacas, ovelhas, porcos, galinhas e uma horta. Cada um dos cinco lugares dá uma colheita por dia, com E, e todas juntas rendem 300 moedas.
+- **Fazenda (nível 20, 3.000 moedas):** fica depois do parque. Tem ovos, leite, lã, horta, trufas, carnes de boi, frango e porco, peixes, milho e trigo, cada um colhido uma vez por dia com E. A colheita vai no carrinho até a distribuição, e o trigo passa antes pelo moinho, que faz a farinha. Tudo entregue rende 500 moedas no fim do dia; o que fica no carrinho não rende.
 
 ## Máquina de carinho
 
@@ -90,7 +90,7 @@ Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no Git
 | `scripts/pet.gd`, `jogador.gd`, `funcionario.gd` | Os personagens |
 | `scripts/aspirador.gd` | O aspirador robô: o corpo, o caminho até a sujeira e a volta à base |
 | `scripts/mapa.gd` | O cenário, os obstáculos e o lugar da cama, da comida e do banheiro em cada espaço |
-| `scripts/fazenda.gd` | A fazenda: os cercados, os animais e as colheitas |
+| `scripts/fazenda.gd` | A fazenda: os animais, as plantações, o moinho, a distribuição e o carrinho |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |
 | `scripts/personagens.gd` | Os modelos, as pelagens, a coleira e as animações de pets e pessoas |
 | `scripts/pequenos.gd` | O corpo e as animações dos pássaros e hamsters, feitos em código |
