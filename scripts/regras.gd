@@ -84,7 +84,8 @@ const TEMPO_MAQUINA := 3.0
 const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2,
 	"vacina": 2.5, "tratamento": 5.0, "castracao": 6.0, "emergencia": 5.0, "aula": 7.0,
 	"pesadelo": 1.5, "sede": 1.2, "frio": 1.2, "telefone": 1.5, "torneira": 1.2,
-	"ovos": 2.0, "leite": 3.0, "la": 3.0, "colheita": 2.5, "trufas": 2.5}
+	"ovos": 2.0, "leite": 3.0, "la": 3.0, "colheita": 2.5, "trufas": 2.5,
+	"carne_boi": 1.5, "frango": 1.5, "carne_porco": 1.5, "peixe": 4.0, "milho": 3.0, "trigo": 3.0, "moer": 5.0, "entregar": 2.5}
 const FATOR_FUNCIONARIO := 1.6
 const VELOCIDADE_JOGADOR := 4.5
 const FATOR_TENIS := 1.25
@@ -188,14 +189,27 @@ const AULAS_POR_DIA := 3
 const CHANCE_AULA := 0.6
 const CHANCE_AULA_FORMADO := 0.2
 
-## A fazenda: cada lugar dá uma colheita por dia, paga à parte no fim dele. Todas juntas rendem 300 moedas.
+## A fazenda: cada lugar dá uma colheita por dia, que vai para o carrinho.
 const COLHEITAS := {
-	"ovos": {"valor": 30, "acao": "Recolher os ovos", "feito": "Ovos recolhidos"},
-	"leite": {"valor": 50, "acao": "Buscar o leite", "feito": "Leite recolhido"},
-	"la": {"valor": 60, "acao": "Tosquiar as ovelhas", "feito": "Ovelhas tosquiadas"},
-	"colheita": {"valor": 70, "acao": "Colher a horta", "feito": "Horta colhida"},
-	"trufas": {"valor": 90, "acao": "Juntar as trufas dos porcos", "feito": "Trufas recolhidas"},
+	"ovos": {"acao": "Recolher os ovos", "feito": "Ovos recolhidos"},
+	"leite": {"acao": "Buscar o leite", "feito": "Leite recolhido"},
+	"la": {"acao": "Tosquiar as ovelhas", "feito": "Ovelhas tosquiadas"},
+	"colheita": {"acao": "Colher a horta", "feito": "Horta colhida"},
+	"trufas": {"acao": "Juntar as trufas dos porcos", "feito": "Trufas recolhidas"},
+	"carne_boi": {"acao": "Pegar a carne de boi", "feito": "Carne de boi no carrinho"},
+	"frango": {"acao": "Pegar a carne de frango", "feito": "Carne de frango no carrinho"},
+	"carne_porco": {"acao": "Pegar a carne de porco", "feito": "Carne de porco no carrinho"},
+	"peixe": {"acao": "Pescar os peixes", "feito": "Peixes pescados"},
+	"milho": {"acao": "Colher o milho", "feito": "Milho colhido"},
+	"trigo": {"acao": "Colher o trigo", "feito": "Trigo colhido"},
 }
+## O que a distribuição paga por produto, no fim do dia: todos juntos rendem 500 moedas.
+## O trigo não está aqui porque só é vendido como farinha, depois de passar pelo moinho.
+const PRODUTOS := {
+	"ovos": 30, "leite": 50, "la": 60, "colheita": 70, "trufas": 90,
+	"carne_boi": 40, "frango": 20, "carne_porco": 30, "peixe": 30, "milho": 30, "farinha": 50,
+}
+const TRABALHOS := {"moer": "Moer o trigo no moinho", "entregar": "Entregar a carga na distribuição"}
 
 ## Desafio do dia: o jogador aposta antes de abrir e recebe o prêmio se cumprir.
 const DESAFIOS := {
@@ -255,7 +269,7 @@ const ITENS := {
 	"purificador": {"nome": "Purificador de ar", "faz": "doença não passa mais na área comum", "preco": 3500, "nivel": 18, "exige": "tratamento"},
 	"recuperacao": {"nome": "Cantinho da recuperação", "faz": "ser atendido na clínica agrada o dobro", "preco": 4000, "nivel": 19, "exige": "clinica"},
 	"estrelas": {"nome": "Placa de cinco estrelas", "faz": "todas as diárias sobem mais 15%", "preco": 8000, "nivel": 20},
-	"fazenda": {"nome": "Fazenda", "faz": "animais e horta, com até 300 moedas por dia", "preco": 3000, "nivel": 20, "exige": "terreno", "anexo": true},
+	"fazenda": {"nome": "Fazenda", "faz": "carnes, peixe, plantações e moinho, com até 500 moedas por dia", "preco": 3000, "nivel": 20, "exige": "terreno", "anexo": true},
 }
 
 ## Itens que saíram do jogo e o que ganhou, no lugar, quem já os tinha comprado.

@@ -55,6 +55,9 @@ var _aulas := 0
 var _formados: Array[String] = []
 ## As colheitas feitas hoje na fazenda.
 var colhidos: Array[String] = []
+## O que está no carrinho da fazenda e o que já chegou à distribuição.
+var carga: Array[String] = []
+var entregues: Array[String] = []
 var _desafio_perdido := false
 
 
@@ -361,7 +364,11 @@ func _mover_hospedados(delta: float) -> void:
 
 func _renovar_fazenda() -> void:
 	colhidos.clear()
+	carga.clear()
+	entregues.clear()
 	mapa.fazenda.mostrar(colhidos)
+	mapa.fazenda.mostrar_entregues(0)
+	mapa.fazenda.levar(jogador, 0)
 
 
 func abrir_hotel() -> void:
@@ -434,8 +441,8 @@ func encerrar_dia() -> void:
 	partida.moedas += da_escola
 	reputacao += Regras.REPUTACAO_AULA * _aulas
 	var da_fazenda := 0
-	for id in colhidos:
-		da_fazenda += Regras.COLHEITAS[id].valor
+	for id in entregues:
+		da_fazenda += Regras.PRODUTOS[id]
 	partida.moedas += da_fazenda
 	registrar("recebido", recebido + das_salas.clinica + das_salas.castracao + da_escola + da_fazenda)
 	if pets.all(func(p: Pet) -> bool: return p.brigas == 0):
@@ -460,8 +467,10 @@ func encerrar_dia() -> void:
 		custo += Regras.FUNCIONARIOS[f].salario
 	resumo = {"dia": partida.dia, "contas": contas, "recebido": recebido, "salarios": custo, "sairam": salarios.sairam,
 		"cumpridos": _cumpridos.duplicate(), "niveis": _niveis.duplicate(), "fiscal": fiscal, "amigos": amigos,
-		"servicos": _servicos.duplicate(), "clinica": das_salas.clinica, "castracao": das_salas.castracao, "aulas": _aulas, "escola": da_escola, "colheitas": colhidos.size(), "fazenda": da_fazenda, "formados": _formados.duplicate(), "desafio": desafio, "qual_desafio": partida.desafio(),
+		"servicos": _servicos.duplicate(), "clinica": das_salas.clinica, "castracao": das_salas.castracao, "aulas": _aulas, "escola": da_escola, "entregues": entregues.size(), "sobrou": carga.size(), "fazenda": da_fazenda, "formados": _formados.duplicate(), "desafio": desafio, "qual_desafio": partida.desafio(),
 		"enfeites": partida.enfeites().filter(func(e: String) -> bool: return not e in enfeites)}
+	carga.clear()
+	mapa.fazenda.levar(jogador, 0)
 	_hospedar_quem_fica()
 	resumo.dormem = partida.hospedados.map(func(h: Dictionary) -> String: return h.nome)
 	partida.dia += 1
@@ -592,6 +601,8 @@ func _passo(dt: float) -> void:
 	var outros: Array[Node3D] = [jogador, aspirador]
 	outros.append_array(equipe)
 	mapa.arrumar_espacos(pets, outros, dt)
+	mapa.fazenda.levar(jogador, carga.size())
+	mapa.fazenda.moendo = jogador.cuidado.get("tipo") == "moer"
 	som.agua(pets.any(func(p: Pet) -> bool: return p.tomando_banho))
 	if relogio >= Regras.DURACAO_DIA:
 		encerrar_dia()
@@ -926,6 +937,16 @@ func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
 		return "" if chamado_de(alvo).get("tipo") == tipo else "Já está tudo bem"
 	if Regras.COLHEITAS.has(tipo):
 		return "" if colheita_pronta(tipo) else "%s: amanhã tem mais" % Regras.COLHEITAS[tipo].feito
+	if tipo == "moer":
+		if "trigo" in carga:
+			return ""
+		return "O trigo de hoje já foi moído" if "trigo" in colhidos else "Colha o trigo para moer aqui"
+	if tipo == "entregar":
+		if not carga_pronta().is_empty():
+			return ""
+		if "trigo" in carga:
+			return "Passe o trigo pelo moinho antes de entregar"
+		return "Está tudo entregue por hoje" if entregues.size() == Regras.PRODUTOS.size() else "Traga para cá o que colher na fazenda"
 	match tipo:
 		"limpar":
 			return "" if alvo in sujeiras else "Já está limpo"
@@ -983,6 +1004,12 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 	if Regras.COLHEITAS.has(tipo):
 		_colher(tipo)
 		return
+	if tipo == "moer":
+		_moer()
+		return
+	if tipo == "entregar":
+		_entregar()
+		return
 	match tipo:
 		"limpar":
 			brilhou.emit("limpo", alvo.position)
@@ -1039,9 +1066,37 @@ func colheitas_prontas() -> int:
 func _colher(id: String) -> void:
 	colhidos.append(id)
 	mapa.fazenda.mostrar(colhidos)
-	som.tocar("moeda")
+	carga.append(id)
+	som.tocar("feliz")
 	brilhou.emit("estrela", Fazenda.LUGARES[id])
-	avisar("%s: +%s moedas no fim do dia" % [Regras.COLHEITAS[id].feito, Regras.com_pontos(Regras.COLHEITAS[id].valor)])
+	avisar("%s: leve %s" % [Regras.COLHEITAS[id].feito, "ao moinho" if id == "trigo" else "à distribuição"])
+
+
+## O que já pode ser entregue: tudo o que está no carrinho, menos o trigo em grão.
+func carga_pronta() -> Array[String]:
+	return carga.filter(func(id: String) -> bool: return id in Regras.PRODUTOS)
+
+
+func _moer() -> void:
+	carga[carga.find("trigo")] = "farinha"
+	som.tocar("feliz")
+	brilhou.emit("limpo", Fazenda.TRABALHOS.moer)
+	avisar("Farinha pronta: leve à distribuição")
+
+
+func _entregar() -> void:
+	var vai := carga_pronta()
+	var valor := 0
+	for id in vai:
+		valor += Regras.PRODUTOS[id]
+		carga.erase(id)
+	entregues.append_array(vai)
+	mapa.fazenda.mostrar_entregues(entregues.size())
+	som.tocar("moeda")
+	brilhou.emit("estrela", Fazenda.TRABALHOS.entregar)
+	avisar("%s: +%d moedas no fim do dia" % ["1 produto entregue" if vai.size() == 1 else "%d produtos entregues" % vai.size(), valor])
+	if "trigo" in carga:
+		avisar("O trigo ainda precisa passar pelo moinho")
 
 
 ## Cada aula ensina um truque. No último, o pet se forma.

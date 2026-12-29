@@ -99,16 +99,22 @@ func _opcao_da_noite() -> Dictionary:
 	return melhor
 
 
-## Na fazenda, E colhe no lugar mais perto.
+## Na fazenda, E colhe, mói ou entrega no lugar mais perto. O que ainda dá para fazer vem antes do que já foi feito.
 func _opcao_da_fazenda() -> Dictionary:
-	var perto := ""
-	var distancia := Fazenda.ALCANCE
-	for id: String in Fazenda.LUGARES:
-		var d := position.distance_to(Fazenda.LUGARES[id])
+	var melhor := {}
+	var distancia := 99.0
+	for id: String in hotel.mapa.fazenda.lugares:
+		var lugar: Node3D = hotel.mapa.fazenda.lugares[id]
+		var d := position.distance_to(lugar.position)
+		if d >= Fazenda.ALCANCE:
+			continue
+		var opcao := _opcao(id, lugar)
+		if opcao.has("impedido"):
+			d += Fazenda.ALCANCE
 		if d < distancia:
 			distancia = d
-			perto = id
-	return _opcao(perto, hotel.mapa.fazenda.lugares[perto]) if perto != "" else {}
+			melhor = opcao
+	return melhor
 
 
 func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
@@ -133,6 +139,8 @@ func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 			texto = texto % alvo.hospede.nome
 	if Regras.COLHEITAS.has(tipo):
 		texto = Regras.COLHEITAS[tipo].acao
+	if Regras.TRABALHOS.has(tipo):
+		texto = Regras.TRABALHOS[tipo]
 	if Regras.SERVICOS.has(tipo):
 		texto = Regras.SERVICOS[tipo].acao % alvo.hospede.nome
 	return {"tipo": tipo, "alvo": alvo, "texto": texto}

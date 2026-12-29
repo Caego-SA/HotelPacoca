@@ -1026,7 +1026,7 @@ func _testar_expansao() -> void:
 ## A fazenda: a compra, o caminho até ela, as colheitas do dia e o jogo salvo.
 func _testar_fazenda() -> void:
 	_confere(Regras.com_pontos(10000000) == "10.000.000" and Regras.com_pontos(999) == "999" and Regras.com_pontos(1000) == "1.000" and Regras.com_pontos(0) == "0", "números grandes ganham pontos")
-	_confere(Regras.COLHEITAS.keys() == Fazenda.LUGARES.keys() or Regras.COLHEITAS.keys().all(Fazenda.LUGARES.has), "cada colheita tem o seu lugar")
+	_confere(Regras.COLHEITAS.keys() == Fazenda.LUGARES.keys() and Regras.TRABALHOS.keys() == Fazenda.TRABALHOS.keys(), "cada colheita tem o seu lugar")
 	var p := Partida.new()
 	p.nivel = 20
 	p.moedas = 3799
@@ -1064,28 +1064,48 @@ func _testar_fazenda() -> void:
 	h.jogador.position = Vector3(-4, 0, 0)
 	var recebia := h.partida.moedas
 	for id: String in Fazenda.LUGARES:
-		var lugar: Vector3 = Fazenda.LUGARES[id]
-		var ponto := Vector3(lugar.x, 0, 1.5 if lugar.z < 2.0 else 3.5)
-		_confere(_andar_ate(h, ponto), "há caminho até %s (parou em %s)" % [id, h.jogador.position])
-		_confere(h.jogador.opcao_cuidar().get("tipo") == id, "E colhe: %s" % id)
-		h.jogador.apertar_cuidar()
-		h.avancar(Regras.DURACAO[id] + 0.1)
-		_confere(id in h.colhidos and h.jogador.opcao_cuidar().get("impedido", false), "%s só uma vez por dia" % id)
+		_fazer_na_fazenda(h, id, Fazenda.LUGARES[id])
+		_confere(id in h.colhidos and id in h.carga and h.jogador.opcao_cuidar().get("tipo") != id, "%s só uma vez por dia" % id)
+	_confere(h.mapa.fazenda._carrinho.visible and h.carga.size() == 11, "a carga vai no carrinho")
+	# Sem passar pelo moinho, o trigo não é aceito na distribuição.
+	_fazer_na_fazenda(h, "entregar", Fazenda.TRABALHOS.entregar)
+	_confere(h.entregues.size() == 10 and h.carga == ["trigo"] and h.impedimento("entregar", h.mapa.fazenda.lugares.entregar, h.jogador) != "", "o trigo em grão não é entregue")
+	_fazer_na_fazenda(h, "moer", Fazenda.TRABALHOS.moer)
+	_confere(h.carga == ["farinha"] and h.impedimento("moer", h.mapa.fazenda.lugares.moer, h.jogador) != "", "o moinho faz a farinha, uma vez")
+	_fazer_na_fazenda(h, "entregar", Fazenda.TRABALHOS.entregar)
+	_confere(h.carga.is_empty() and h.entregues.size() == Regras.PRODUTOS.size(), "tudo foi entregue")
+	h.avancar(0.1)
+	_confere(not h.mapa.fazenda._carrinho.visible, "sem carga, não há carrinho")
 	_confere(_andar_ate(h, Vector3(17, 0, -3)) and _andar_ate(h, Vector3(30, 0, 2.5)) and _andar_ate(h, Vector3(-9, 0, -2.5)), "há caminho de volta")
-	_confere(h.partida.moedas == recebia, "a colheita é paga no fim do dia")
+	_confere(h.fase == Hotel.Fase.DIA and h.partida.moedas == recebia, "a entrega é paga no fim do dia")
 	h.partida.objetivos.clear()
 	h.partida.semente = 7
 	h.encerrar_dia()
-	_confere(h.resumo.colheitas == 5 and h.resumo.fazenda == 300 and h.partida.moedas >= recebia + 300, "a fazenda rende 300 moedas por dia")
+	_confere(h.resumo.entregues == 11 and h.resumo.sobrou == 0 and h.resumo.fazenda == 500 and h.partida.moedas >= recebia + 500, "a fazenda rende 500 moedas por dia")
+	# No dia seguinte tudo recomeça, e o que não é entregue não rende.
 	h.preparar()
 	h.abrir_hotel()
-	_confere(h.colheitas_prontas() == 5, "no dia seguinte há o que colher de novo")
+	_confere(h.colheitas_prontas() == 11 and h.entregues.is_empty(), "no dia seguinte há o que colher de novo")
+	h._colher("peixe")
+	h._colher("milho")
+	h._entregar()
+	h._colher("frango")
+	h.encerrar_dia()
+	_confere(h.resumo.entregues == 2 and h.resumo.sobrou == 1 and h.resumo.fazenda == Regras.PRODUTOS.peixe + Regras.PRODUTOS.milho and h.carga.is_empty(), "só rende o que foi entregue")
 	# Os animais não saem dos cercados.
 	for i in 3000:
 		h.mapa.fazenda.mover(1.0 / 15.0)
 	_confere(h.mapa.fazenda._bichos.all(func(b: Dictionary) -> bool: return b.area.grow(0.1).has_point(Vector2(b.no.position.x, b.no.position.z))), "os animais ficam nos cercados")
 	h.free()
 	await process_frame
+
+
+## Anda pelo caminho até a frente do lugar e aperta E.
+func _fazer_na_fazenda(h: Hotel, tipo: String, lugar: Vector3) -> void:
+	_confere(_andar_ate(h, Vector3(lugar.x, 0, 1.5 if lugar.z < 2.0 else 3.5)), "há caminho até %s (parou em %s)" % [tipo, h.jogador.position])
+	_confere(h.jogador.opcao_cuidar().get("tipo") == tipo, "E faz: %s" % tipo)
+	h.jogador.apertar_cuidar()
+	h.avancar(Regras.DURACAO[tipo] + 0.1)
 
 
 func _andar_ate(h: Hotel, ponto: Vector3) -> bool:

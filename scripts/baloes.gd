@@ -5,7 +5,9 @@ extends Control
 const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brincar": Color("4f9d69"), "remedio": Color("d6392f"),
 	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "castracao": Color("7d7426"), "emergencia": Color("d6392f"), "aula": Color("5c62c4"),
 	"pesadelo": Color("7a4fa8"), "sede": Color("3f8fd2"), "frio": Color("4a9fb5"), "telefone": Color("e58a2b"), "torneira": Color("3f8fd2"),
-	"ovos": Color("e0a526"), "leite": Color("3f8fd2"), "la": Color("9a6fc0"), "colheita": Color("4f9d69"), "trufas": Color("7a5236")}
+	"ovos": Color("e0a526"), "leite": Color("3f8fd2"), "la": Color("9a6fc0"), "colheita": Color("4f9d69"), "trufas": Color("7a5236"),
+	"carne_boi": Color("b8322a"), "frango": Color("e58a2b"), "carne_porco": Color("e0708a"), "peixe": Color("2a86b0"), "milho": Color("d39a14"), "trigo": Color("a8792c"),
+	"moer": Color("7a6a5c"), "entregar": Color("2f7d4a")}
 const COR_CALOR := Color("e2622b")
 const TINTA := Color("5b3a21")
 
@@ -78,12 +80,13 @@ func _desenhar_chamado(c: Dictionary) -> void:
 	icone(self, c.tipo, onde)
 
 
-## Um balão sobre cada lugar da fazenda que ainda tem o que colher.
+## Um balão sobre cada lugar da fazenda que ainda tem o que colher, e sobre o moinho e a distribuição
+## quando há o que levar até lá.
 func _desenhar_colheitas() -> void:
-	for id: String in Fazenda.LUGARES:
-		if not hotel.colheita_pronta(id):
+	for id: String in hotel.mapa.fazenda.lugares:
+		if hotel.impedimento(id, hotel.mapa.fazenda.lugares[id], hotel.jogador) != "":
 			continue
-		var c := _na_tela(hotel.mapa.fazenda.lugares[id], 1.35) + Vector2(0, 2.5 * sin(hotel.relogio * 3.0 + Fazenda.LUGARES[id].x))
+		var c := _na_tela(hotel.mapa.fazenda.lugares[id], 1.35) + Vector2(0, 2.5 * sin(hotel.relogio * 3.0 + hotel.mapa.fazenda.lugares[id].position.x))
 		draw_circle(c, 19, Color.WHITE, true, -1, true)
 		draw_circle(c, 16, COR_PEDIDO[id], true, -1, true)
 		icone(self, id, c)
@@ -178,6 +181,53 @@ static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 				em.draw_circle(c + Vector2(p.x, p.y), p.z, b, true, -1, true)
 			em.draw_circle(c + Vector2(-3.5, 1.5), 1.2, COR_PEDIDO.trufas, true, -1, true)
 			em.draw_circle(c + Vector2(4, 3), 1.0, COR_PEDIDO.trufas, true, -1, true)
+		"carne_boi":
+			# Bife, com o osso em T.
+			em.draw_circle(c + Vector2(-2.5, -1.5), 6.5, b, true, -1, true)
+			em.draw_circle(c + Vector2(3, 3), 5.5, b, true, -1, true)
+			em.draw_line(c + Vector2(-5.5, -3), c + Vector2(1, -4), COR_PEDIDO.carne_boi, 1.8, true)
+			em.draw_line(c + Vector2(-2.2, -3.4), c + Vector2(1.5, 4), COR_PEDIDO.carne_boi, 1.8, true)
+		"frango":
+			# Coxa.
+			em.draw_circle(c + Vector2(-2.5, -2.5), 6.3, b, true, -1, true)
+			em.draw_line(c, c + Vector2(6.5, 6.5), b, 3.4, true)
+			em.draw_circle(c + Vector2(8, 5.5), 2.3, b, true, -1, true)
+			em.draw_circle(c + Vector2(5.5, 8), 2.3, b, true, -1, true)
+		"carne_porco":
+			# Pernil fatiado, com o osso no meio.
+			em.draw_circle(c, 8.5, b, true, -1, true)
+			em.draw_arc(c, 6.0, 0, TAU, 24, COR_PEDIDO.carne_porco, 1.3, true)
+			em.draw_circle(c, 2.4, COR_PEDIDO.carne_porco, true, -1, true)
+		"peixe":
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 0), c + Vector2(-4, -4.5), c + Vector2(1, -4.5), c + Vector2(5, 0), c + Vector2(1, 4.5), c + Vector2(-4, 4.5)]), b)
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(3.5, 0), c + Vector2(10, -5), c + Vector2(10, 5)]), b)
+			em.draw_circle(c + Vector2(-5, -1), 1.2, COR_PEDIDO.peixe, true, -1, true)
+		"milho":
+			# Espiga entre duas folhas.
+			em.draw_line(c + Vector2(0, -6), c + Vector2(0, 4), b, 7.0, true)
+			em.draw_circle(c + Vector2(0, -6), 3.5, b, true, -1, true)
+			for y: float in [-6.0, -2.5, 1.0]:
+				em.draw_line(c + Vector2(-3, y), c + Vector2(3, y), COR_PEDIDO.milho, 1.0, true)
+			for x: float in [-1.0, 1.0]:
+				em.draw_line(c + Vector2(0, 9), c + Vector2(7 * x, -1), b, 2.6, true)
+		"trigo":
+			em.draw_line(c + Vector2(0, 10), c + Vector2(0, -8), b, 1.8, true)
+			for y: float in [-6.0, -2.0, 2.0]:
+				for x: float in [-1.0, 1.0]:
+					em.draw_line(c + Vector2(0, y + 2), c + Vector2(4.5 * x, y - 2), b, 3.0, true)
+		"moer":
+			# As pás do moinho.
+			for i in 4:
+				var d := Vector2.UP.rotated(PI * i / 2.0 + 0.5)
+				em.draw_line(c, c + d * 10.0, b, 1.6, true)
+				em.draw_line(c + d * 6.5 + d.orthogonal() * 2.0, c + d * 6.5 + d.orthogonal() * 2.0 + d * 3.5, b, 4.0, true)
+		"entregar":
+			# Caminhão.
+			em.draw_rect(Rect2(c + Vector2(-9, -6), Vector2(11, 9)), b)
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(3, -3), c + Vector2(7, -3), c + Vector2(9.5, 0), c + Vector2(9.5, 3), c + Vector2(3, 3)]), b)
+			for x: float in [-5.0, 5.5]:
+				em.draw_circle(c + Vector2(x, 4.5), 2.6, b, true, -1, true)
+				em.draw_circle(c + Vector2(x, 4.5), 1.1, COR_PEDIDO.entregar, true, -1, true)
 		"vacina":
 			# Seringa inclinada: êmbolo, corpo e agulha.
 			var d := Vector2(1, 1).normalized()
