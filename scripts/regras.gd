@@ -56,7 +56,7 @@ const FATOR_VIP := 2.0
 const CHANCE_VIP := 0.2
 
 const SATISFACAO_INICIAL := 70.0
-const GANHO := {"comida": 8.0, "banho": 10.0, "brincar": 10.0, "remedio": 5.0, "petisco": 12.0, "carinho": 4.0,
+const GANHO := {"comida": 8.0, "banho": 10.0, "brincar": 10.0, "remedio": 5.0, "petisco": 12.0, "biscoito": 20.0, "carinho": 4.0,
 	"vacina": 3.0, "tratamento": 10.0, "castracao": 6.0, "emergencia": 15.0, "aula": 8.0}
 const GANHO_BRINCAR_BRINCALHAO := 18.0
 const TOLERANCIA_PEDIDO := 35.0
@@ -85,7 +85,8 @@ const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "s
 	"vacina": 2.5, "tratamento": 5.0, "castracao": 6.0, "emergencia": 5.0, "aula": 7.0,
 	"pesadelo": 1.5, "sede": 1.2, "frio": 1.2, "telefone": 1.5, "torneira": 1.2,
 	"ovos": 2.0, "leite": 3.0, "la": 3.0, "colheita": 2.5, "trufas": 2.5,
-	"carne_boi": 1.5, "frango": 1.5, "carne_porco": 1.5, "peixe": 4.0, "milho": 3.0, "trigo": 3.0, "moer": 5.0, "entregar": 2.5}
+	"carne_boi": 1.5, "frango": 1.5, "carne_porco": 1.5, "peixe": 4.0, "milho": 3.0, "trigo": 3.0, "moer": 5.0, "entregar": 2.5,
+	"fazer_racao": 5.0, "fazer_biscoito": 5.0, "fazer_sache": 5.0}
 const FATOR_FUNCIONARIO := 1.6
 const VELOCIDADE_JOGADOR := 4.5
 const FATOR_TENIS := 1.25
@@ -155,8 +156,10 @@ const SERVICOS := {
 	"castracao": {"sala": "castracao", "suprimento": "kit", "valor": 130, "reputacao": 2, "acao": "Castrar %s"},
 }
 const NOME_SALA := {"clinica": "a clínica", "castracao": "a sala de castração"}
-## Suprimentos que dependem de uma compra: qualquer uma da lista os põe à venda.
-const SUPRIMENTO_EXIGE := {"vacina": ["clinica"], "kit": ["tratamento", "castracao"], "sementes": ["viveiro", "toca"]}
+## Suprimentos que dependem de uma compra: qualquer uma da lista os traz ao jogo. Os que não têm preço
+## em PRECO_SUPRIMENTO não estão à venda: só a fábrica os faz.
+const SUPRIMENTO_EXIGE := {"vacina": ["clinica"], "kit": ["tratamento", "castracao"], "sementes": ["viveiro", "toca"],
+	"biscoito": ["fabrica"], "sache": ["fabrica"]}
 ## Dias até a vacina vencer. Quem está em dia adoece menos e não pega doença dos outros.
 const VALIDADE_VACINA := 10
 const VACINAS_POR_DIA := 3
@@ -210,6 +213,19 @@ const PRODUTOS := {
 	"carne_boi": 40, "frango": 20, "carne_porco": 30, "peixe": 30, "milho": 30, "farinha": 50,
 }
 const TRABALHOS := {"moer": "Moer o trigo no moinho", "entregar": "Entregar a carga na distribuição"}
+const NOME_PRODUTO := {
+	"ovos": "ovos", "leite": "leite", "la": "lã", "colheita": "verduras", "trufas": "trufas",
+	"carne_boi": "carne de boi", "frango": "frango", "carne_porco": "carne de porco", "peixe": "peixe", "milho": "milho", "farinha": "farinha",
+}
+## A fábrica troca o que iria para a distribuição por comida para os pets. Cada receita sai uma vez por dia,
+## vai direto para o estoque e não divide ingredientes com as outras.
+## O biscoito é um petisco melhor; o sachê deixa a satisfação do pet no máximo.
+const RECEITAS := {
+	"fazer_racao": {"usa": ["milho", "frango"], "da": "racao", "quantos": 12, "acao": "Fazer ração", "nome": "ração", "unidades": "porções de ração", "feito": "A ração de hoje já foi feita"},
+	"fazer_biscoito": {"usa": ["farinha", "ovos"], "da": "biscoito", "quantos": 6, "acao": "Fazer biscoitos", "nome": "biscoitos", "unidades": "biscoitos", "feito": "Os biscoitos de hoje já foram feitos"},
+	"fazer_sache": {"usa": ["carne_boi", "peixe"], "da": "sache", "quantos": 6, "acao": "Fazer sachês", "nome": "sachês", "unidades": "sachês", "feito": "Os sachês de hoje já foram feitos"},
+}
+const SATISFACAO_MAXIMA := 100.0
 
 ## O táxi busca os pets em casa, pela rota que o jogador traça na preparação. A cidade é uma grade de
 ## esquinas, com o hotel embaixo, no meio. Quem passa pouco tempo a bordo chega contente; quem dá
@@ -292,6 +308,7 @@ const ITENS := {
 	"recuperacao": {"nome": "Cantinho da recuperação", "faz": "ser atendido na clínica agrada o dobro", "preco": 4000, "nivel": 19, "exige": "clinica"},
 	"estrelas": {"nome": "Placa de cinco estrelas", "faz": "todas as diárias sobem mais 15%", "preco": 8000, "nivel": 20},
 	"fazenda": {"nome": "Fazenda", "faz": "carnes, peixe, plantações e moinho, com até 500 moedas por dia", "preco": 3000, "nivel": 20, "exige": "terreno", "anexo": true},
+	"fabrica": {"nome": "Fábrica", "faz": "transforma a colheita em ração, biscoito e sachê, que deixa a felicidade no máximo", "preco": 3500, "nivel": 20, "exige": "fazenda", "anexo": true},
 }
 
 ## Itens que saíram do jogo e o que ganhou, no lugar, quem já os tinha comprado.

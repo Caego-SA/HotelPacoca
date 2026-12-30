@@ -7,8 +7,10 @@ const CORES := {
 	"xampu": Color("3f8fd2"), "petisco": Color("b0713f"),
 	"sementes": Color("7f9c3a"),
 	"vacina": Color("2a9d9a"), "kit": Color("b0508f"),
+	"biscoito": Color("c98f3c"), "sache": Color("d9548c"),
 }
-const FIGURAS := {"racao": "comida", "racao_especial": "comida", "xampu": "banho", "vacina": "vacina", "kit": "tratamento"}
+const FIGURAS := {"racao": "comida", "racao_especial": "comida", "xampu": "banho", "vacina": "vacina", "kit": "tratamento",
+	"biscoito": "fazer_biscoito", "sache": "fazer_sache"}
 
 var tipo := ""
 

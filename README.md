@@ -13,7 +13,8 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 | WASD ou setas | Andar |
 | E ou espaço | Cuidar: comida, banho, remédio, clínica, aula, limpeza, separar, carinho |
 | Q | Pegar o pet pela guia, ou deixá-lo no lugar |
-| R | Dar um petisco, depois de liberado |
+| R | Dar um petisco ou biscoito, depois de liberado |
+| T | Dar um sachê, feito na fábrica |
 | F | Encerrar o dia, quando tudo estiver pronto |
 | Esc ou P | Pausar |
 | 1, 2 e 3 | Ar do hotel: esfriar, desligar e aquecer |
@@ -40,6 +41,19 @@ A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem
 - **Escola de adestramento (nível 9):** os pets pedem aulas, dadas por você ou pelo adestrador (nível 10). Cada aula ensina um truque, e a terceira forma o pet, que não se estranha com mais ninguém.
 - **Parque dos pets (nível 12):** um segundo lugar para brincar, longe da área comum.
 - **Fazenda (nível 20, 3.000 moedas):** fica depois do parque. Tem ovos, leite, lã, horta, trufas, carnes de boi, frango e porco, peixes, milho e trigo, cada um colhido uma vez por dia com E. A colheita vai no carrinho até a distribuição, e o trigo passa antes pelo moinho, que faz a farinha. Tudo entregue rende 500 moedas no fim do dia; o que fica no carrinho não rende.
+- **Fábrica (nível 20, 3.500 moedas):** fica no fim da fazenda e precisa dela.
+
+## Fábrica
+
+A fábrica usa o que está no carrinho da fazenda. Cada máquina trabalha uma vez por dia, com E, e o que ela faz vai direto para o estoque do hotel. O que passa por ela deixa de ser vendido na distribuição.
+
+| Máquina | Usa | Faz |
+| --- | --- | --- |
+| Ração | milho e frango | 12 porções de ração |
+| Biscoito | farinha e ovos | 6 biscoitos, que agradam 20 pontos em vez dos 12 do petisco (tecla R) |
+| Sachê | carne de boi e peixe | 6 sachês, que deixam a felicidade do pet no máximo (tecla T) |
+
+Cada pet ganha até um petisco ou biscoito e um sachê por dia. O que sobra fica para os dias seguintes.
 
 ## Táxi
 
@@ -96,6 +110,7 @@ Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no Git
 | `scripts/rota.gd`, `cidade.gd`, `taxi.gd` | O táxi: as contas da rota, o mapa em que ela é traçada e o carro |
 | `scripts/mapa.gd` | O cenário, os obstáculos e o lugar da cama, da comida e do banheiro em cada espaço |
 | `scripts/fazenda.gd` | A fazenda: os animais, as plantações, o moinho, a distribuição e o carrinho |
+| `scripts/fabrica.gd` | A fábrica: o galpão, as três máquinas e os paletes |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |
 | `scripts/personagens.gd` | Os modelos, as pelagens, a coleira e as animações de pets e pessoas |
 | `scripts/pequenos.gd` | O corpo e as animações dos pássaros e hamsters, feitos em código |

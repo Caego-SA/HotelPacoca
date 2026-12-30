@@ -7,7 +7,8 @@ const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brinc
 	"pesadelo": Color("7a4fa8"), "sede": Color("3f8fd2"), "frio": Color("4a9fb5"), "telefone": Color("e58a2b"), "torneira": Color("3f8fd2"),
 	"ovos": Color("e0a526"), "leite": Color("3f8fd2"), "la": Color("9a6fc0"), "colheita": Color("4f9d69"), "trufas": Color("7a5236"),
 	"carne_boi": Color("b8322a"), "frango": Color("e58a2b"), "carne_porco": Color("e0708a"), "peixe": Color("2a86b0"), "milho": Color("d39a14"), "trigo": Color("a8792c"),
-	"moer": Color("7a6a5c"), "entregar": Color("2f7d4a")}
+	"moer": Color("7a6a5c"), "entregar": Color("2f7d4a"),
+	"fazer_racao": Color("e58a2b"), "fazer_biscoito": Color("c98f3c"), "fazer_sache": Color("d9548c")}
 const COR_CALOR := Color("e2622b")
 const TINTA := Color("5b3a21")
 
@@ -80,13 +81,14 @@ func _desenhar_chamado(c: Dictionary) -> void:
 	icone(self, c.tipo, onde)
 
 
-## Um balão sobre cada lugar da fazenda que ainda tem o que colher, e sobre o moinho e a distribuição
-## quando há o que levar até lá.
+## Um balão sobre cada lugar da fazenda que ainda tem o que colher, e sobre o moinho, a distribuição
+## e as máquinas da fábrica quando há o que levar até lá.
 func _desenhar_colheitas() -> void:
-	for id: String in hotel.mapa.fazenda.lugares:
-		if hotel.impedimento(id, hotel.mapa.fazenda.lugares[id], hotel.jogador) != "":
+	var lugares := hotel.lugares_de_trabalho()
+	for id: String in lugares:
+		if hotel.impedimento(id, lugares[id], hotel.jogador) != "":
 			continue
-		var c := _na_tela(hotel.mapa.fazenda.lugares[id], 1.35) + Vector2(0, 2.5 * sin(hotel.relogio * 3.0 + hotel.mapa.fazenda.lugares[id].position.x))
+		var c := _na_tela(lugares[id], 1.35) + Vector2(0, 2.5 * sin(hotel.relogio * 3.0 + lugares[id].position.x))
 		draw_circle(c, 19, Color.WHITE, true, -1, true)
 		draw_circle(c, 16, COR_PEDIDO[id], true, -1, true)
 		icone(self, id, c)
@@ -137,7 +139,7 @@ static func cor_satisfacao(valor: float) -> Color:
 static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 	var b := Color.WHITE
 	match tipo:
-		"comida":
+		"comida", "fazer_racao":
 			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 0), c + Vector2(8, 0), c + Vector2(5, 7), c + Vector2(-5, 7)]), b)
 			for x in [-4, 0, 4]:
 				em.draw_circle(c + Vector2(x, -3), 2.4, b)
@@ -228,6 +230,20 @@ static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 			for x: float in [-5.0, 5.5]:
 				em.draw_circle(c + Vector2(x, 4.5), 2.6, b, true, -1, true)
 				em.draw_circle(c + Vector2(x, 4.5), 1.1, COR_PEDIDO.entregar, true, -1, true)
+		"fazer_biscoito":
+			# Biscoito redondo, com gotas e uma mordida.
+			em.draw_circle(c, 8.5, b, true, -1, true)
+			em.draw_circle(c + Vector2(7.5, -6), 4.2, COR_PEDIDO.fazer_biscoito, true, -1, true)
+			for p: Vector2 in [Vector2(-3.5, -3), Vector2(1, 0.5), Vector2(-3, 4), Vector2(4, 4.5)]:
+				em.draw_circle(c + p, 1.4, COR_PEDIDO.fazer_biscoito, true, -1, true)
+		"fazer_sache":
+			# Embalagem com as pontas seladas e um coração.
+			em.draw_rect(Rect2(c + Vector2(-6, -9), Vector2(12, 18)), b)
+			for y: float in [-6.5, 6.5]:
+				em.draw_line(c + Vector2(-6, y), c + Vector2(6, y), COR_PEDIDO.fazer_sache, 1.2, true)
+			for x: float in [-1.8, 1.8]:
+				em.draw_circle(c + Vector2(x, -1.2), 2.3, COR_PEDIDO.fazer_sache, true, -1, true)
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-3.9, -0.2), c + Vector2(3.9, -0.2), c + Vector2(0, 4.2)]), COR_PEDIDO.fazer_sache)
 		"vacina":
 			# Seringa inclinada: êmbolo, corpo e agulha.
 			var d := Vector2(1, 1).normalized()
