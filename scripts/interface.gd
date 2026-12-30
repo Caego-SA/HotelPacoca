@@ -8,7 +8,9 @@ const CREME := Color("fff6e6")
 const DESTAQUE := Color("c4562f")
 const NOME_SUPRIMENTO := {"racao": "Ração", "racao_especial": "Ração especial", "xampu": "Xampu", "petisco": "Petisco",
 	"sementes": "Sementes",
-	"vacina": "Vacina", "kit": "Kit de tratamento"}
+	"vacina": "Vacina", "kit": "Kit de tratamento", "biscoito": "Biscoito", "sache": "Sachê"}
+## O que só a fábrica faz, e para que serve.
+const DA_FABRICA := {"biscoito": "da fábrica, agrada mais que o petisco", "sache": "da fábrica, deixa a felicidade no máximo"}
 const NOME_SERVICO := {"vacina": "Vacinas", "tratamento": "Tratamentos", "castracao": "Castrações", "emergencia": "Emergências"}
 ## Altura das três colunas da preparação: com o desafio do dia, a tela ainda cabe em 720.
 const ALTURA_LISTAS := 470.0
@@ -233,7 +235,7 @@ func _process(_delta: float) -> void:
 	var e := hotel.partida.estoque
 	for tipo in _quantias:
 		if Regras.SUPRIMENTO_EXIGE.has(tipo):
-			_quantias[tipo].visible = hotel.partida.vende(tipo)
+			_quantias[tipo].visible = hotel.partida.conhece(tipo)
 			_icones[tipo].visible = _quantias[tipo].visible
 		var n: int = hotel.partida.moedas if tipo == "moeda" else e[tipo]
 		_quantias[tipo].text = Regras.com_pontos(n)
@@ -271,7 +273,9 @@ func _process(_delta: float) -> void:
 		if not guia.is_empty():
 			linhas.append(guia.texto if guia.has("impedido") else "[Q] " + guia.texto)
 	if hotel.jogador.opcao_petisco() != null and not hotel.jogador.ocupada():
-		linhas.append("[R] Dar petisco para " + hotel.jogador.opcao_petisco().hospede.nome)
+		linhas.append("[R] Dar %s para %s" % [hotel.qual_petisco(), hotel.jogador.opcao_petisco().hospede.nome])
+	if hotel.jogador.opcao_sache() != null and not hotel.jogador.ocupada():
+		linhas.append("[T] Dar sachê para " + hotel.jogador.opcao_sache().hospede.nome)
 	if hotel.pode_encerrar():
 		var falta: Array[String] = []
 		if hotel.colheitas_prontas() > 0:
@@ -522,7 +526,8 @@ func _ajuda(pai: Control) -> void:
 		["WASD ou setas", "Andar"],
 		["E ou espaço", "Cuidar: comida, banho, remédio, limpeza, separar, carinho"],
 		["Q", "Pegar o pet pela guia, ou deixá-lo no lugar"],
-		["R", "Dar um petisco, quando tiver"],
+		["R", "Dar um petisco ou biscoito, quando tiver"],
+		["T", "Dar um sachê da fábrica, que deixa a felicidade no máximo"],
 		["1, 2 e 3", "Ar do hotel: esfriar, desligar e aquecer"],
 		["Esc ou P", "Pausar"],
 		["M", "Ligar ou desligar o som"],
@@ -650,6 +655,16 @@ func _tela_preparar() -> void:
 		_rotulo(nome, "%s, %d moedas" % [uso, preco], 14, DESTAQUE if j.estoque[tipo] < precisa[tipo] else SUAVE)
 		for n in [1, 5]:
 			_botao(l, "+%d" % n, _comprar.bind(j.comprar_suprimento.bind(tipo, n)), j.moedas >= preco * n)
+
+	for tipo: String in DA_FABRICA:
+		if not j.conhece(tipo):
+			continue
+		var l := _linha(meio)
+		l.add_child(Icone.criar(tipo))
+		var nome := _coluna(l, 0)
+		_esticar(nome)
+		_rotulo(nome, "%s: %d" % [NOME_SUPRIMENTO[tipo], j.estoque[tipo]])
+		_rotulo(nome, DA_FABRICA[tipo], 14, SUAVE)
 
 	_rotulo(meio, "Funcionários (até %d)" % j.limite_funcionarios(), 20, DESTAQUE)
 	for f in Regras.FUNCIONARIOS:
@@ -1025,7 +1040,7 @@ func _tela_resumo() -> void:
 		da_clinica += "     Táxi: %d" % r.taxi
 	_rotulo(v, "Recebido: %d%s     Salários: %d     Em caixa: %s moedas" % [r.recebido, da_clinica, r.salarios, Regras.com_pontos(hotel.partida.moedas)], 20, DESTAQUE)
 	# Em um dia cheio de conquistas, a lista rola em vez de passar da tela.
-	var quantas: int = int(not r.dormem.is_empty()) + int(r.fiscal != "") + int(r.desafio != "") + int(not r.servicos.is_empty()) + int(r.aulas > 0) + int(r.entregues + r.sobrou > 0) + int(not r.amigos.is_empty()) + r.enfeites.size() + r.cumpridos.size()
+	var quantas: int = int(not r.dormem.is_empty()) + int(r.fiscal != "") + int(r.desafio != "") + int(not r.servicos.is_empty()) + int(r.aulas > 0) + int(r.entregues + r.sobrou > 0) + int(not r.fabricados.is_empty()) + int(not r.amigos.is_empty()) + r.enfeites.size() + r.cumpridos.size()
 	var rolo := ScrollContainer.new()
 	rolo.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	rolo.custom_minimum_size.y = mini(quantas, 5) * 23
@@ -1048,6 +1063,8 @@ func _tela_resumo() -> void:
 		_rotulo(cumpridos, "Aulas de adestramento: %d" % r.aulas + (". Formados: %s (+%d moedas)" % [", ".join(r.formados), Regras.PREMIO_FORMATURA * r.formados.size()] if not r.formados.is_empty() else ""), 16)
 	if r.entregues + r.sobrou > 0:
 		_rotulo(cumpridos, "Fazenda: %d de %d produtos entregues (+%s moedas)%s" % [r.entregues, Regras.PRODUTOS.size(), Regras.com_pontos(r.fazenda), ". Ficaram no carrinho: %d" % r.sobrou if r.sobrou > 0 else ""], 16)
+	if not r.fabricados.is_empty():
+		_rotulo(cumpridos, "Fábrica, para o estoque: " + ", ".join(r.fabricados.map(func(id: String) -> String: return "%d %s" % [Regras.RECEITAS[id].quantos, Regras.RECEITAS[id].unidades])), 16)
 	if not r.amigos.is_empty():
 		_rotulo(cumpridos, "Presente de melhor amigo: %s (+%d moedas)" % [", ".join(r.amigos), Regras.PRESENTE_MELHOR_AMIGO * r.amigos.size()], 16)
 	for id in r.enfeites:

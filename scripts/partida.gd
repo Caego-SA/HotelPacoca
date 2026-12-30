@@ -11,7 +11,7 @@ var jogo := 1
 var semente := 0
 var dia := 1
 var moedas := Regras.MOEDAS_INICIAIS
-var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0, "sementes": 0, "vacina": 0, "kit": 0}
+var estoque := {"racao": 0, "racao_especial": 0, "xampu": 0, "petisco": 0, "sementes": 0, "vacina": 0, "kit": 0, "biscoito": 0, "sache": 0}
 var espacos := Regras.ESPACOS_INICIAIS
 ## Cada divisória fica entre o espaço deste índice e o seguinte.
 var divisorias: Array[int] = []
@@ -228,9 +228,13 @@ func preco_suprimento(tipo: String) -> int:
 	return ceili(preco / 2.0) if evento() == "feira" else preco
 
 
-## Alguns suprimentos só aparecem depois da compra que os usa.
-func vende(tipo: String) -> bool:
+## Alguns suprimentos só aparecem depois da compra que os usa ou os faz.
+func conhece(tipo: String) -> bool:
 	return liberado(tipo) and (not Regras.SUPRIMENTO_EXIGE.has(tipo) or Regras.SUPRIMENTO_EXIGE[tipo].any(func(id: String) -> bool: return id in itens))
+
+
+func vende(tipo: String) -> bool:
+	return Regras.PRECO_SUPRIMENTO.has(tipo) and conhece(tipo)
 
 
 func comprar_suprimento(tipo: String, quantidade: int) -> bool:

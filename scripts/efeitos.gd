@@ -19,6 +19,7 @@ var _bolhas: CPUParticles3D
 var _chuva: Array[CPUParticles3D] = []
 var _chuva_da_ala: Array[CPUParticles3D] = []
 var _chuva_da_fazenda: CPUParticles3D
+var _chuva_da_fabrica: CPUParticles3D
 var _anel: MeshInstance3D
 var _tutores: Array[Tutor] = []
 var _trazidos := 0
@@ -54,6 +55,7 @@ func _ready() -> void:
 		_chuva_da_ala.append(_faixa_de_chuva(faixa, 2.6 if faixa.position.y > 0.0 else 7.0))
 
 	_chuva_da_fazenda = _faixa_de_chuva(Rect2(22, -8, 33, 22), 7.0)
+	_chuva_da_fabrica = _faixa_de_chuva(Rect2(55, 1, 12, 13), 7.0)
 
 	var aro := TorusMesh.new()
 	aro.inner_radius = 0.58
@@ -176,6 +178,8 @@ func _process(_delta: float) -> void:
 		c.visible = cai
 	_chuva_da_fazenda.emitting = chovendo and "fazenda" in hotel.partida.itens
 	_chuva_da_fazenda.visible = _chuva_da_fazenda.emitting
+	_chuva_da_fabrica.emitting = chovendo and "fabrica" in hotel.partida.itens
+	_chuva_da_fabrica.visible = _chuva_da_fabrica.emitting
 	var perto := hotel.jogador.pet_perto() if no_dia else null
 	_anel.visible = perto != null and not perto.tomando_banho
 	if perto != null:

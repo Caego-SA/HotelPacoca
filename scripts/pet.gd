@@ -40,6 +40,7 @@ var pausa_conflito := 0.0
 var brigas := 0
 var comeu_especial := false
 var ganhou_petisco := false
+var ganhou_sache := false
 var carinhos := 0
 var pausa_carinho := 0.0
 ## Lugar na recepção para onde caminha ao chegar.
@@ -161,7 +162,7 @@ func atender(tipo: String, extra := 0.0) -> float:
 
 
 func mudar_satisfacao(valor: float) -> void:
-	satisfacao = clampf(satisfacao + valor, 0.0, 100.0)
+	satisfacao = clampf(satisfacao + valor, 0.0, Regras.SATISFACAO_MAXIMA)
 
 
 ## Avança os pedidos. `incomodos` soma as perdas por segundo que vêm do ambiente.

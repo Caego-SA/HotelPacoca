@@ -1,6 +1,6 @@
 class_name Jogador
 extends Pessoa
-## Quem o jogador controla. E cuida; Q pega ou solta a guia; R dá petisco.
+## Quem o jogador controla. E cuida; Q pega ou solta a guia; R dá petisco; T dá sachê.
 
 const ALCANCE_PET := 1.9
 const ALCANCE_SUJEIRA := 1.5
@@ -99,12 +99,13 @@ func _opcao_da_noite() -> Dictionary:
 	return melhor
 
 
-## Na fazenda, E colhe, mói ou entrega no lugar mais perto. O que ainda dá para fazer vem antes do que já foi feito.
+## Na fazenda e na fábrica, E trabalha no lugar mais perto. O que ainda dá para fazer vem antes do que já foi feito.
 func _opcao_da_fazenda() -> Dictionary:
 	var melhor := {}
 	var distancia := 99.0
-	for id: String in hotel.mapa.fazenda.lugares:
-		var lugar: Node3D = hotel.mapa.fazenda.lugares[id]
+	var lugares := hotel.lugares_de_trabalho()
+	for id: String in lugares:
+		var lugar: Node3D = lugares[id]
 		var d := position.distance_to(lugar.position)
 		if d >= Fazenda.ALCANCE:
 			continue
@@ -141,6 +142,10 @@ func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 		texto = Regras.COLHEITAS[tipo].acao
 	if Regras.TRABALHOS.has(tipo):
 		texto = Regras.TRABALHOS[tipo]
+		if tipo == "entregar" and hotel.carga_da_fabrica():
+			texto = "Vender toda a carga, com os ingredientes da fábrica"
+	if Regras.RECEITAS.has(tipo):
+		texto = Regras.RECEITAS[tipo].acao
 	if Regras.SERVICOS.has(tipo):
 		texto = Regras.SERVICOS[tipo].acao % alvo.hospede.nome
 	return {"tipo": tipo, "alvo": alvo, "texto": texto}
@@ -193,9 +198,10 @@ func apertar_guia() -> void:
 		"guiar": hotel.guiar(self, o.pet)
 
 
+## O pet perto que pode ganhar um petisco ou um biscoito, ou null.
 func opcao_petisco() -> Pet:
 	var p := pet_perto()
-	if p == null or p.ganhou_petisco or hotel.partida.estoque.petisco <= 0:
+	if p == null or p.ganhou_petisco or hotel.partida.estoque.petisco + hotel.partida.estoque.biscoito <= 0:
 		return null
 	return p
 
@@ -204,3 +210,17 @@ func apertar_petisco() -> void:
 	var p := opcao_petisco()
 	if p != null and not ocupada():
 		hotel.dar_petisco(p)
+
+
+## O pet perto que pode ganhar um sachê, ou null. Quem já está no máximo não o gasta.
+func opcao_sache() -> Pet:
+	var p := pet_perto()
+	if p == null or p.ganhou_sache or p.satisfacao >= Regras.SATISFACAO_MAXIMA - 0.5 or hotel.partida.estoque.sache <= 0:
+		return null
+	return p
+
+
+func apertar_sache() -> void:
+	var p := opcao_sache()
+	if p != null and not ocupada():
+		hotel.dar_sache(p)

@@ -64,6 +64,9 @@ var colhidos: Array[String] = []
 ## O que está no carrinho da fazenda e o que já chegou à distribuição.
 var carga: Array[String] = []
 var entregues: Array[String] = []
+## Os ingredientes já gastos na fábrica e as receitas feitas hoje.
+var usados: Array[String] = []
+var fabricados: Array[String] = []
 var _desafio_perdido := false
 
 
@@ -101,7 +104,7 @@ func _registrar_teclas() -> void:
 	var teclas := {
 		"esquerda": [KEY_A, KEY_LEFT], "direita": [KEY_D, KEY_RIGHT],
 		"cima": [KEY_W, KEY_UP], "baixo": [KEY_S, KEY_DOWN],
-		"cuidar": [KEY_E, KEY_SPACE], "guiar": [KEY_Q], "petisco": [KEY_R], "som": [KEY_M], "encerrar": [KEY_F], "pausar": [KEY_ESCAPE, KEY_P],
+		"cuidar": [KEY_E, KEY_SPACE], "guiar": [KEY_Q], "petisco": [KEY_R], "sache": [KEY_T], "som": [KEY_M], "encerrar": [KEY_F], "pausar": [KEY_ESCAPE, KEY_P],
 		"esfriar": [KEY_1, KEY_KP_1], "desligar_ar": [KEY_2, KEY_KP_2], "aquecer": [KEY_3, KEY_KP_3],
 	}
 	for acao in teclas:
@@ -132,6 +135,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 		jogador.apertar_guia()
 	elif evento.is_action_pressed("petisco"):
 		jogador.apertar_petisco()
+	elif evento.is_action_pressed("sache"):
+		jogador.apertar_sache()
 	elif evento.is_action_pressed("esfriar"):
 		ligar_ar(-1)
 	elif evento.is_action_pressed("desligar_ar"):
@@ -375,6 +380,9 @@ func _renovar_fazenda() -> void:
 	colhidos.clear()
 	carga.clear()
 	entregues.clear()
+	usados.clear()
+	fabricados.clear()
+	mapa.fabrica.mostrar(fabricados)
 	mapa.fazenda.mostrar(colhidos)
 	mapa.fazenda.mostrar_entregues(0)
 	mapa.fazenda.levar(jogador, 0)
@@ -498,7 +506,7 @@ func encerrar_dia() -> void:
 		custo += Regras.FUNCIONARIOS[f].salario
 	resumo = {"dia": partida.dia, "contas": contas, "recebido": recebido, "salarios": custo, "sairam": salarios.sairam,
 		"cumpridos": _cumpridos.duplicate(), "niveis": _niveis.duplicate(), "fiscal": fiscal, "amigos": amigos,
-		"servicos": _servicos.duplicate(), "clinica": das_salas.clinica, "castracao": das_salas.castracao, "aulas": _aulas, "escola": da_escola, "entregues": entregues.size(), "sobrou": carga.size(), "fazenda": da_fazenda, "taxi": _corrida, "de_taxi": _de_taxi, "formados": _formados.duplicate(), "desafio": desafio, "qual_desafio": partida.desafio(),
+		"servicos": _servicos.duplicate(), "clinica": das_salas.clinica, "castracao": das_salas.castracao, "aulas": _aulas, "escola": da_escola, "entregues": entregues.size(), "sobrou": carga.size(), "fazenda": da_fazenda, "fabricados": fabricados.duplicate(), "taxi": _corrida, "de_taxi": _de_taxi, "formados": _formados.duplicate(), "desafio": desafio, "qual_desafio": partida.desafio(),
 		"enfeites": partida.enfeites().filter(func(e: String) -> bool: return not e in enfeites)}
 	carga.clear()
 	mapa.fazenda.levar(jogador, 0)
@@ -576,6 +584,7 @@ func _mudar_fase(nova: Fase) -> void:
 
 func _limpar_dia() -> void:
 	jogador.cancelar()
+	mapa.fabrica.fazendo = ""
 	for c in abertos.duplicate():
 		_fechar_chamado(c)
 	_chamados.clear()
@@ -636,6 +645,7 @@ func _passo(dt: float) -> void:
 	mapa.arrumar_espacos(pets, outros, dt)
 	mapa.fazenda.levar(jogador, carga.size())
 	mapa.fazenda.moendo = jogador.cuidado.get("tipo") == "moer"
+	mapa.fabrica.fazendo = jogador.cuidado.get("tipo", "")
 	som.agua(pets.any(func(p: Pet) -> bool: return p.tomando_banho))
 	if relogio >= Regras.DURACAO_DIA:
 		encerrar_dia()
@@ -997,7 +1007,9 @@ func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
 			return ""
 		if "trigo" in carga:
 			return "Passe o trigo pelo moinho antes de entregar"
-		return "Está tudo entregue por hoje" if entregues.size() == Regras.PRODUTOS.size() else "Traga para cá o que colher na fazenda"
+		return "Está tudo entregue por hoje" if entregues.size() + usados.size() == Regras.PRODUTOS.size() else "Traga para cá o que colher na fazenda"
+	if Regras.RECEITAS.has(tipo):
+		return _falta_na_receita(tipo)
 	match tipo:
 		"limpar":
 			return "" if alvo in sujeiras else "Já está limpo"
@@ -1061,6 +1073,9 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 	if tipo == "entregar":
 		_entregar()
 		return
+	if Regras.RECEITAS.has(tipo):
+		_fabricar(tipo)
+		return
 	match tipo:
 		"limpar":
 			brilhou.emit("limpo", alvo.position)
@@ -1120,7 +1135,7 @@ func _colher(id: String) -> void:
 	carga.append(id)
 	som.tocar("feliz")
 	brilhou.emit("estrela", Fazenda.LUGARES[id])
-	avisar("%s: leve %s" % [Regras.COLHEITAS[id].feito, "ao moinho" if id == "trigo" else "à distribuição"])
+	avisar("%s: leve %s" % [Regras.COLHEITAS[id].feito, "ao moinho" if id == "trigo" else _para_onde(id)])
 
 
 ## O que já pode ser entregue: tudo o que está no carrinho, menos o trigo em grão.
@@ -1132,7 +1147,7 @@ func _moer() -> void:
 	carga[carga.find("trigo")] = "farinha"
 	som.tocar("feliz")
 	brilhou.emit("limpo", Fazenda.TRABALHOS.moer)
-	avisar("Farinha pronta: leve à distribuição")
+	avisar("Farinha pronta: leve %s" % _para_onde("farinha"))
 
 
 func _entregar() -> void:
@@ -1148,6 +1163,62 @@ func _entregar() -> void:
 	avisar("%s: +%d moedas no fim do dia" % ["1 produto entregue" if vai.size() == 1 else "%d produtos entregues" % vai.size(), valor])
 	if "trigo" in carga:
 		avisar("O trigo ainda precisa passar pelo moinho")
+
+
+# --- Fábrica ---
+
+## Onde E trabalha fora do hotel: a fazenda e, depois de comprada, a fábrica.
+func lugares_de_trabalho() -> Dictionary:
+	return mapa.fazenda.lugares.merged(mapa.fabrica.lugares) if "fabrica" in partida.itens else mapa.fazenda.lugares
+
+
+func _e_ingrediente(id: String) -> bool:
+	return "fabrica" in partida.itens and Regras.RECEITAS.values().any(func(r: Dictionary) -> bool: return id in r.usa)
+
+
+func _para_onde(id: String) -> String:
+	return "à fábrica ou à distribuição" if _e_ingrediente(id) else "à distribuição"
+
+
+## Se o carrinho leva algo que a fábrica usa, para o jogador não o vender sem querer.
+func carga_da_fabrica() -> bool:
+	return carga.any(_e_ingrediente)
+
+
+## Por que a máquina não pode trabalhar agora, ou "" se pode.
+func _falta_na_receita(tipo: String) -> String:
+	var receita: Dictionary = Regras.RECEITAS[tipo]
+	if not "fabrica" in partida.itens:
+		return "Falta comprar a fábrica"
+	if tipo in fabricados:
+		return receita.feito
+	var faltam: Array = receita.usa.filter(func(id: String) -> bool: return not id in carga)
+	if faltam.is_empty():
+		return ""
+	var vendidos := faltam.filter(func(id: String) -> bool: return id in entregues)
+	if not vendidos.is_empty():
+		return "Já foi para a distribuição: %s. Amanhã tem mais" % _nomes(vendidos)
+	if faltam == ["farinha"] and "trigo" in carga:
+		return "Passe o trigo pelo moinho antes de fazer %s" % receita.nome
+	return "Para fazer %s, traga da fazenda: %s" % [receita.nome, _nomes(faltam)]
+
+
+func _nomes(produtos: Array) -> String:
+	return " e ".join(produtos.map(func(id: String) -> String: return Regras.NOME_PRODUTO[id]))
+
+
+## Gasta os ingredientes do carrinho e põe a comida no estoque do hotel.
+func _fabricar(tipo: String) -> void:
+	var receita: Dictionary = Regras.RECEITAS[tipo]
+	for id: String in receita.usa:
+		carga.erase(id)
+		usados.append(id)
+	fabricados.append(tipo)
+	partida.estoque[receita.da] += receita.quantos
+	mapa.fabrica.mostrar(fabricados)
+	som.tocar("feliz")
+	brilhou.emit("estrela", Fabrica.LUGARES[tipo])
+	avisar("Fábrica: +%d %s no estoque" % [receita.quantos, receita.unidades])
 
 
 ## Cada aula ensina um truque. No último, o pet se forma.
@@ -1170,13 +1241,30 @@ func _dar_aula(p: Pet) -> void:
 	avisar("%s aprendeu a %s e se formou! +%d moedas no fim do dia" % [p.hospede.nome, truque, Regras.VALOR_AULA + Regras.PREMIO_FORMATURA])
 
 
+## O que R dá agora: o biscoito da fábrica, que agrada mais, vem antes do petisco comprado.
+func qual_petisco() -> String:
+	return "biscoito" if partida.estoque.biscoito > 0 else "petisco"
+
+
 func dar_petisco(p: Pet) -> void:
-	partida.estoque.petisco -= 1
+	var qual := qual_petisco()
+	partida.estoque[qual] -= 1
 	p.ganhou_petisco = true
-	p.mudar_satisfacao(Regras.GANHO.petisco)
-	_agradar(p, Regras.GANHO.petisco)
+	p.mudar_satisfacao(Regras.GANHO[qual])
+	_agradar(p, Regras.GANHO[qual])
 	som.voz_do_pet(p)
 	registrar("petiscos")
+
+
+## O sachê leva a satisfação ao máximo, por mais baixa que esteja.
+func dar_sache(p: Pet) -> void:
+	var ganho := Regras.SATISFACAO_MAXIMA - p.satisfacao
+	partida.estoque.sache -= 1
+	p.ganhou_sache = true
+	p.mudar_satisfacao(ganho)
+	_agradar(p, ganho)
+	som.voz_do_pet(p)
+	avisar("%s adorou o sachê: felicidade no máximo!" % p.hospede.nome)
 
 
 func _agradar(p: Pet, ganho: float) -> void:

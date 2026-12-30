@@ -28,6 +28,7 @@ func _rodar() -> void:
 	await _testar_estadias()
 	await _testar_expansao()
 	await _testar_fazenda()
+	await _testar_fabrica()
 	await _testar_ala()
 	await _testar_maquina_de_carinho()
 	await _testar_aspirador()
@@ -1097,6 +1098,102 @@ func _testar_fazenda() -> void:
 	for i in 3000:
 		h.mapa.fazenda.mover(1.0 / 15.0)
 	_confere(h.mapa.fazenda._bichos.all(func(b: Dictionary) -> bool: return b.area.grow(0.1).has_point(Vector2(b.no.position.x, b.no.position.z))), "os animais ficam nos cercados")
+	h.free()
+	await process_frame
+
+
+## A fábrica: a compra, o caminho, as receitas, o biscoito, o sachê e o jogo salvo.
+func _testar_fabrica() -> void:
+	_confere(Regras.RECEITAS.keys() == Fabrica.LUGARES.keys(), "cada receita tem a sua máquina")
+	var ingredientes := []
+	for id: String in Regras.RECEITAS:
+		ingredientes.append_array(Regras.RECEITAS[id].usa)
+	_confere(ingredientes.all(func(i: String) -> bool: return Regras.PRODUTOS.has(i) and ingredientes.count(i) == 1), "as receitas usam produtos da fazenda, sem disputar nenhum")
+	_confere(Regras.PRODUTOS.keys() == Regras.NOME_PRODUTO.keys(), "todo produto tem nome")
+	var p := Partida.new()
+	p.nivel = 20
+	p.moedas = 20000
+	p.completar_objetivos()
+	_confere(not p.comprar_item("fabrica"), "a fábrica precisa da fazenda")
+	_confere(not p.conhece("sache") and p.comprar_item("terreno") and p.comprar_item("fazenda") and p.comprar_item("fabrica") and p.conhece("sache"), "a fábrica traz o sachê ao jogo")
+	var caixa := p.moedas
+	_confere(not p.comprar_suprimento("sache", 1) and not p.comprar_suprimento("biscoito", 0) and p.moedas == caixa, "sachê e biscoito não se compram")
+	p.estoque.sache = 4
+	p.estoque.biscoito = 3
+	var antiga: Dictionary = JSON.parse_string(JSON.stringify(p.para_dados()))
+	var q := Partida.de_dados(antiga)
+	_confere(q.estoque.sache == 4 and q.estoque.biscoito == 3 and "fabrica" in q.itens, "o que a fábrica fez é salvo")
+	# Um jogo salvo de antes da fábrica, em que o código já tinha sido usado.
+	antiga.itens = ["terreno", "fazenda"]
+	antiga.estoque.erase("sache")
+	antiga.estoque.erase("biscoito")
+	antiga.tudo_liberado = true
+	q = Partida.de_dados(antiga)
+	_confere(q.estoque.sache == 0 and q.estoque.biscoito == 0 and q.moedas == p.moedas, "jogo salvo antes da fábrica continua valendo")
+	_confere(q.usar_codigo("hotel") and "fabrica" in q.itens, "o código libera a fábrica")
+
+	var h := _hotel()
+	h.partida.itens.assign(["terreno", "fazenda"])
+	_abrir(h, [_hospede("cao"), _hospede("gato")])
+	h.jogador.position = Vector3(50.0, 0, Fazenda.PORTEIRA)
+	h.jogador.comando = Vector2(1, 0)
+	h.avancar(3.0)
+	_confere(h.jogador.position.x < Fazenda.LIMITE and h.mapa.fazenda._beira.visible and not h.mapa.fabrica.visible, "sem a fábrica, a fazenda termina na cerca")
+	h.partida.itens.append("fabrica")
+	h.mapa.atualizar(h.partida)
+	h.avancar(3.0)
+	_confere(h.jogador.position.x > Fabrica.COMECO + 1.0 and h.mapa.fabrica.visible and not h.mapa.fazenda._beira.visible, "comprada, o caminho continua até ela")
+	h.jogador.comando = Vector2.ZERO
+	var sache: Node3D = h.mapa.fabrica.lugares.fazer_sache
+	_confere("carne de boi e peixe" in h.impedimento("fazer_sache", sache, h.jogador), "a máquina diz o que falta")
+	h.partida.estoque.racao = 0
+	h._colher("trigo")
+	h._colher("ovos")
+	_confere("moinho" in h.impedimento("fazer_biscoito", h.mapa.fabrica.lugares.fazer_biscoito, h.jogador), "o biscoito precisa da farinha")
+	h._moer()
+	for id: String in ["milho", "frango", "carne_boi", "peixe", "leite"]:
+		h._colher(id)
+	_confere(h.carga_da_fabrica(), "a distribuição avisa que há ingredientes no carrinho")
+	for id: String in Fabrica.LUGARES:
+		_fazer_na_fazenda(h, id, Fabrica.LUGARES[id])
+		_confere(id in h.fabricados and h.jogador.opcao_cuidar().get("tipo") != id, "%s só uma vez por dia" % id)
+	_confere(h.partida.estoque.racao == 12 and h.partida.estoque.biscoito == 6 and h.partida.estoque.sache == 6, "a produção vai para o estoque")
+	_confere(h.carga == ["leite"] and h.usados.size() == 6 and not h.carga_da_fabrica(), "a fábrica gasta só os ingredientes")
+	_confere(h.mapa.fabrica._prontos.values().all(func(n: Node3D) -> bool: return n.visible), "os paletes enchem")
+	_confere(_andar_ate(h, Vector3(-9, 0, -2.5)), "há caminho de volta da fábrica")
+
+	# O sachê leva ao máximo, uma vez por dia, e não é gasto à toa.
+	var pet := h.pets[0]
+	h.jogador.position = pet.position
+	pet.satisfacao = 3.0
+	_confere(h.jogador.opcao_sache() == pet, "o pet perto pode ganhar sachê")
+	h.jogador.apertar_sache()
+	_confere(pet.satisfacao == 100.0 and h.partida.estoque.sache == 5, "o sachê deixa a felicidade no máximo")
+	pet.satisfacao = 40.0
+	h.jogador.apertar_sache()
+	_confere(pet.satisfacao == 40.0 and h.partida.estoque.sache == 5, "um sachê por pet ao dia")
+	pet.ganhou_sache = false
+	pet.satisfacao = 100.0
+	h.jogador.apertar_sache()
+	_confere(h.partida.estoque.sache == 5, "quem está no máximo não gasta sachê")
+	# O biscoito vem antes do petisco e agrada mais.
+	h.partida.estoque.petisco = 2
+	pet.satisfacao = 40.0
+	h.jogador.apertar_petisco()
+	_confere(pet.satisfacao == 60.0 and h.partida.estoque.biscoito == 5 and h.partida.estoque.petisco == 2, "o biscoito é um petisco melhor")
+	h.jogador.apertar_petisco()
+	_confere(h.partida.estoque.biscoito == 5 and h.partida.estoque.petisco == 2, "um petisco ou biscoito por pet ao dia")
+
+	h._entregar()
+	h.encerrar_dia()
+	_confere(h.resumo.fabricados.size() == 3 and h.resumo.fazenda == Regras.PRODUTOS.leite, "o que virou comida não é vendido")
+	h.preparar()
+	h.abrir_hotel()
+	_confere(h.fabricados.is_empty() and h.usados.is_empty() and h.partida.estoque.sache == 5, "no dia seguinte a fábrica recomeça, e o estoque fica")
+	h._colher("peixe")
+	h._entregar()
+	h._colher("carne_boi")
+	_confere("distribuição: peixe" in h.impedimento("fazer_sache", sache, h.jogador), "ingrediente vendido só volta amanhã")
 	h.free()
 	await process_frame
 

@@ -53,6 +53,8 @@ var _pas: Node3D
 var _entregas: Array[Node3D] = []
 var _carrinho: Node3D
 var _volumes: Array[Node3D] = []
+## O fim da fazenda até a fábrica ser comprada: a cerca, as árvores e a placa de venda.
+var _beira: Node3D
 ## Um sorteio à parte, para os animais não mudarem os outros sorteios do jogo.
 var _sorteio := RandomNumberGenerator.new()
 
@@ -72,6 +74,9 @@ func _ready() -> void:
 		lugares[id] = n
 	var cenario := Node3D.new()
 	add_child(cenario)
+	_beira = Node3D.new()
+	add_child(_beira)
+	_montar_beira()
 	_montar_chao(cenario)
 	_montar_celeiro(cenario)
 	_montar_cercados(cenario)
@@ -186,20 +191,37 @@ func _montar_chao(pai: Node3D) -> void:
 	Mapa.cerca(pai, Vector3(CERCA, 0, PORTEIRA + VAO / 2.0), Vector3(CERCA, 0, 7.1))
 	Mapa.cerca(pai, Vector3(CERCA, 0, -7.1), Vector3(52.6, 0, -7.1))
 	Mapa.cerca(pai, Vector3(CERCA, 0, 7.1), Vector3(52.6, 0, 7.1))
-	Mapa.cerca(pai, Vector3(52.6, 0, -7.1), Vector3(52.6, 0, 7.1))
 	Mapa.cerca(pai, Vector3(26, 0, 13.5), Vector3(57, 0, 13.5))
-	Mapa.cerca(pai, Vector3(57, 0, -9), Vector3(57, 0, 13.5))
 	# A porteira: dois mourões e a placa.
 	for lado: float in [-1.0, 1.0]:
 		Formas.caixa(pai, Vector3(0.26, 1.5, 0.26), Vector3(CERCA, 0.75, PORTEIRA + lado * (VAO / 2.0 + 0.1)), MADEIRA)
 		Formas.caixa(pai, Vector3(0.36, 0.1, 0.36), Vector3(CERCA, 1.53, PORTEIRA + lado * (VAO / 2.0 + 0.1)), MADEIRA.darkened(0.2))
-	for p: Vector3 in [Vector3(55.0, 0, -6.0), Vector3(55.4, 0, 0.4), Vector3(54.8, 0, 6.6), Vector3(41.5, 0, 10.6), Vector3(49.0, 0, 10.8), Vector3(24.0, 0, 10.6), Vector3(33.0, 0, 10.8)]:
-		Formas.cilindro(pai, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), MADEIRA)
-		Formas.esfera(pai, 1.0, p + Vector3(0, 2.0, 0), Color("7fb58a"))
-		Formas.esfera(pai, 0.62, p + Vector3(0.6, 1.6, 0.3), Color("a5c77f"))
-		# Maçãs, porque é um pomar.
-		for i in 4:
-			Formas.esfera(pai, 0.11, p + Vector3(-0.6 + i * 0.4, 2.1 + 0.25 * (i % 2), 0.82), VERMELHO)
+	for p: Vector3 in [Vector3(41.5, 0, 10.6), Vector3(49.0, 0, 10.8), Vector3(24.0, 0, 10.6), Vector3(33.0, 0, 10.8)]:
+		macieira(pai, p)
+
+
+static func macieira(pai: Node3D, p: Vector3) -> void:
+	Formas.cilindro(pai, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), MADEIRA)
+	Formas.esfera(pai, 1.0, p + Vector3(0, 2.0, 0), Color("7fb58a"))
+	Formas.esfera(pai, 0.62, p + Vector3(0.6, 1.6, 0.3), Color("a5c77f"))
+	# Maçãs, porque é um pomar.
+	for i in 4:
+		Formas.esfera(pai, 0.11, p + Vector3(-0.6 + i * 0.4, 2.1 + 0.25 * (i % 2), 0.82), VERMELHO)
+
+
+func _montar_beira() -> void:
+	Mapa.cerca(_beira, Vector3(52.6, 0, -7.1), Vector3(52.6, 0, 7.1))
+	Mapa.cerca(_beira, Vector3(57, 0, -9), Vector3(57, 0, 13.5))
+	for p: Vector3 in [Vector3(55.0, 0, -6.0), Vector3(55.4, 0, -0.6), Vector3(54.8, 0, 6.6)]:
+		macieira(_beira, p)
+	for x: float in [53.6, 55.2]:
+		Formas.caixa(_beira, Vector3(0.12, 1.1, 0.12), Vector3(x, 0.45, 3.0), MADEIRA)
+	Mapa.quadro("Fábrica\nà venda", Vector3(54.4, 1.25, 3.0), Vector2(2.2, 1.1), Color("d9548c"), _beira)
+	Formas.fundir(_beira)
+
+
+func mostrar_beira(visivel: bool) -> void:
+	_beira.visible = visivel
 
 
 ## O celeiro vermelho, com a porta para o caminho, e o silo ao lado.

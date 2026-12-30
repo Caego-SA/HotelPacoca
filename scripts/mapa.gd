@@ -135,7 +135,9 @@ var _tem_ala := false
 var _tem_maquina := false
 var _tem_escola := false
 var _tem_fazenda := false
+var _tem_fabrica := false
 var fazenda: Fazenda
+var fabrica: Fabrica
 ## O que há a leste do terreno até a fazenda ser comprada: a cerca, as árvores e a placa de venda.
 var _beira_leste: Node3D
 ## O jardim do lado leste, que dá lugar ao terreno, e o que mostra cada lote ainda vazio.
@@ -290,7 +292,7 @@ func corrigir(p: Vector3, raio: float) -> Vector3:
 			q = perto + d.normalized() * raio
 	var leste := LIMITE.end.x
 	if _tem_fazenda:
-		leste = Fazenda.LIMITE
+		leste = Fabrica.LIMITE if _tem_fabrica else Fazenda.LIMITE
 	elif _tem_terreno:
 		leste = LIMITE_LESTE
 	q.x = clampf(q.x, (LIMITE_OESTE if _tem_ala else LIMITE.position.x) + raio, leste - raio)
@@ -315,6 +317,8 @@ func _obstaculos() -> Array[Rect2]:
 	if _tem_fazenda:
 		# Só se anda no caminho do meio; os cercados ficam dos dois lados.
 		var caminho := Fazenda.CAMINHO
+		if _tem_fabrica:
+			caminho.end.x = Fabrica.LIMITE
 		var vao := Fazenda.PORTEIRA - Fazenda.VAO / 2.0
 		lista.append(Rect2(Fazenda.CERCA - 0.08, -7, 0.16, vao + 7.0))
 		lista.append(Rect2(Fazenda.CERCA - 0.08, vao + Fazenda.VAO, 0.16, 7.0 - vao - Fazenda.VAO))
@@ -355,7 +359,7 @@ func camera_frente() -> float:
 ## Até onde a câmera segue o jogador para a direita.
 func camera_ate() -> float:
 	if _tem_fazenda:
-		return 45.0
+		return 57.0 if _tem_fabrica else 45.0
 	return 14.0 if _tem_terreno else 7.0
 
 
@@ -369,6 +373,8 @@ func atualizar(partida: Partida) -> void:
 	_tem_escola = "adestramento" in partida.itens
 	_tem_ala = "ala" in partida.itens
 	_tem_fazenda = "fazenda" in partida.itens
+	_tem_fabrica = "fabrica" in partida.itens
+	fazenda.mostrar_beira(not _tem_fabrica)
 	_beira_leste.visible = _tem_terreno and not _tem_fazenda
 	_jardim_leste.visible = not _tem_terreno
 	_jardim_oeste.visible = not _tem_ala
@@ -393,6 +399,8 @@ func atualizar(partida: Partida) -> void:
 func arrumar_espacos(pets: Array[Pet], outros: Array[Node3D], dt: float) -> void:
 	if _tem_fazenda:
 		fazenda.mover(dt)
+	if _tem_fabrica:
+		fabrica.mover(dt)
 	_mover_braco(pets, dt)
 	var andando: Array[Node3D] = []
 	andando.append_array(pets)
@@ -606,7 +614,7 @@ func _ready() -> void:
 	variaveis.append_array(_lotes.values())
 	Formas.fundir(self, variaveis)
 	for n in variaveis:
-		if n != _itens["estatua"] and n != fazenda:
+		if n != _itens["estatua"] and n != fazenda and n != fabrica:
 			Formas.fundir(n, variaveis)
 
 	var sol := DirectionalLight3D.new()
@@ -1061,7 +1069,7 @@ func _montar_itens() -> void:
 	for x in [-4.5, -0.98]:
 		Formas.caixa(ponto_de_taxi, Vector3(0.08, 0.02, 1.7), Vector3(x, 0.01, Taxi.VAGA.z), CREME)
 	Formas.caixa(ponto_de_taxi, Vector3(0.08, 1.5, 0.08), Vector3(-0.6, 0.75, 9.1), Color("4a4038"))
-	_quadro("Táxi", Vector3(-0.6, 1.6, 9.1), Vector2(1.1, 0.5), Color("e0a526"), ponto_de_taxi)
+	quadro("Táxi", Vector3(-0.6, 1.6, 9.1), Vector2(1.1, 0.5), Color("e0a526"), ponto_de_taxi)
 
 	var caminhas := _item("caminhas")
 	for i in Regras.ESPACOS_MAXIMO:
@@ -1104,6 +1112,9 @@ func _montar_itens() -> void:
 	fazenda = Fazenda.new()
 	add_child(fazenda)
 	_itens["fazenda"] = fazenda
+	fabrica = Fabrica.new()
+	add_child(fabrica)
+	_itens["fabrica"] = fabrica
 
 	# No jardim, em frente à porta.
 	var fonte := _item("fonte")
@@ -1247,7 +1258,7 @@ func _montar_ala() -> void:
 	# Antes da compra, uma placa de obra no jardim.
 	for x in [-15.3, -13.7]:
 		Formas.caixa(_jardim_oeste, Vector3(0.12, 1.1, 0.12), Vector3(x, 0.45, -1.6), MARROM)
-	_quadro("Lugar para\nmais caminhas", Vector3(-14.5, 1.25, -1.6), Vector2(3.0, 1.1), Color("9a6fc0"), _jardim_oeste)
+	quadro("Lugar para\nmais caminhas", Vector3(-14.5, 1.25, -1.6), Vector2(3.0, 1.1), Color("9a6fc0"), _jardim_oeste)
 
 	var ala := _item("ala")
 	var vao := PASSAGEM_OESTE - VAO_OESTE / 2.0
@@ -1292,7 +1303,7 @@ func _montar_terreno() -> void:
 	# Antes da compra, uma placa de venda no jardim.
 	for x in [13.7, 15.3]:
 		Formas.caixa(_jardim_leste, Vector3(0.12, 1.1, 0.12), Vector3(x, 0.45, -1.6), MARROM)
-	_quadro("Terreno\nà venda", Vector3(14.5, 1.25, -1.6), Vector2(2.2, 1.1), Color("4f9d69"), _jardim_leste)
+	quadro("Terreno\nà venda", Vector3(14.5, 1.25, -1.6), Vector2(2.2, 1.1), Color("4f9d69"), _jardim_leste)
 
 	var terreno := _item("terreno")
 	var vao := PASSAGEM_LESTE - VAO_LESTE / 2.0
@@ -1316,7 +1327,7 @@ func _montar_terreno() -> void:
 	cerca(_beira_leste, Vector3(26, 0, -9), Vector3(26, 0, 13.5))
 	for x in [22.6, 24.2]:
 		Formas.caixa(_beira_leste, Vector3(0.12, 1.1, 0.12), Vector3(x, 0.45, 3.0), MARROM)
-	_quadro("Fazenda\nà venda", Vector3(23.4, 1.25, 3.0), Vector2(2.2, 1.1), Color("c23b2c"), _beira_leste)
+	quadro("Fazenda\nà venda", Vector3(23.4, 1.25, 3.0), Vector2(2.2, 1.1), Color("c23b2c"), _beira_leste)
 	for p in [Vector3(23.6, 0, -5.5), Vector3(24.2, 0, 0.5), Vector3(23.4, 0, 6.2)]:
 		Formas.cilindro(_beira_leste, 0.2, 0.13, 1.4, p + Vector3(0, 0.6, 0), Color("9a7358"))
 		Formas.esfera(_beira_leste, 1.0, p + Vector3(0, 2.0, 0), Color("7fb58a"))
@@ -1335,13 +1346,13 @@ func _montar_terreno() -> void:
 
 
 ## Uma placa em pé, inclinada para a câmera.
-func _quadro(texto: String, posicao: Vector3, tamanho: Vector2, cor: Color, pai: Node3D) -> void:
-	var quadro := Node3D.new()
-	quadro.position = posicao
-	quadro.rotation_degrees.x = -40
-	pai.add_child(quadro)
-	Formas.caixa(quadro, Vector3(tamanho.x, tamanho.y, 0.08), Vector3.ZERO, CREME)
-	Formas.caixa(quadro, Vector3(tamanho.x - 0.14, tamanho.y - 0.14, 0.08), Vector3(0, 0, 0.02), cor)
+static func quadro(texto: String, posicao: Vector3, tamanho: Vector2, cor: Color, pai: Node3D) -> void:
+	var placa := Node3D.new()
+	placa.position = posicao
+	placa.rotation_degrees.x = -40
+	pai.add_child(placa)
+	Formas.caixa(placa, Vector3(tamanho.x, tamanho.y, 0.08), Vector3.ZERO, CREME)
+	Formas.caixa(placa, Vector3(tamanho.x - 0.14, tamanho.y - 0.14, 0.08), Vector3(0, 0, 0.02), cor)
 	var l := Label3D.new()
 	l.text = texto
 	l.font_size = 64
@@ -1349,7 +1360,7 @@ func _quadro(texto: String, posicao: Vector3, tamanho: Vector2, cor: Color, pai:
 	l.modulate = CREME
 	l.outline_size = 0
 	l.position.z = 0.08
-	quadro.add_child(l)
+	placa.add_child(l)
 
 
 ## O percurso de obstáculos, na ordem de Mapa.PERCURSO.
