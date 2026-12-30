@@ -524,7 +524,7 @@ func _ajuda(pai: Control) -> void:
 	pai.add_child(g)
 	for par in [
 		["WASD ou setas", "Andar"],
-		["E ou espaço", "Cuidar: comida, banho, remédio, limpeza, separar, carinho"],
+		["E ou espaço", "Cuidar: comida, água, banho, remédio, limpeza, separar, carinho"],
 		["Q", "Pegar o pet pela guia, ou deixá-lo no lugar"],
 		["R", "Dar um petisco ou biscoito, quando tiver"],
 		["T", "Dar um sachê da fábrica, que deixa a felicidade no máximo"],
@@ -917,7 +917,7 @@ func _melhorias(pai: Control) -> void:
 			quantos += ". A ala das caminhas abre lugar para mais %d" % (Regras.ESPACOS_MAXIMO - Regras.ESPACOS_PREDIO)
 		_melhoria(pai, "Novo espaço", quantos, Regras.PRECO_ESPACO, j.comprar_espaco, j.espacos < j.limite_espacos())
 	if j.liberado("comedouro"):
-		_rotulo(pai, "Comedouro automático, %d moedas" % Regras.PRECO_COMEDOURO)
+		_rotulo(pai, "Comedouro automático, com água, %d moedas" % Regras.PRECO_COMEDOURO)
 		var c := HFlowContainer.new()
 		pai.add_child(c)
 		for i in j.espacos:

@@ -631,8 +631,10 @@ func _passo(dt: float) -> void:
 				_sujar(p)
 		if p.passar_afazeres(dt) == "banheiro":
 			_usar_banheiro(p)
-		if p.lugar == Pet.Lugar.ESPACO and p.espaco in partida.comedouros and impedimento("comida", p, null) == "":
-			concluir_cuidado("comida", p, null)
+		if p.lugar == Pet.Lugar.ESPACO and p.espaco in partida.comedouros:
+			for tipo: String in ["comida", "agua"]:
+				if impedimento(tipo, p, null) == "":
+					concluir_cuidado(tipo, p, null)
 	for area in areas():
 		_atualizar_area(area, dt)
 		_espalhar_doenca(area, dt)
@@ -646,7 +648,7 @@ func _passo(dt: float) -> void:
 	mapa.fazenda.levar(jogador, carga.size())
 	mapa.fazenda.moendo = jogador.cuidado.get("tipo") == "moer"
 	mapa.fabrica.fazendo = jogador.cuidado.get("tipo", "")
-	som.agua(pets.any(func(p: Pet) -> bool: return p.tomando_banho))
+	som.agua(jogador.cuidado.get("tipo") == "agua" or pets.any(func(p: Pet) -> bool: return p.tomando_banho))
 	if relogio >= Regras.DURACAO_DIA:
 		encerrar_dia()
 
@@ -1026,6 +1028,9 @@ func impedimento(tipo: String, alvo: Node3D, quem: Pessoa) -> String:
 			var racao := Regras.racao_de(alvo.hospede)
 			if partida.estoque[racao] <= 0:
 				return {"racao": "Acabou a ração", "racao_especial": "Acabou a ração especial", "sementes": "Acabaram as sementes"}[racao]
+		"agua":
+			if alvo.lugar != Pet.Lugar.ESPACO:
+				return "%s só bebe no próprio espaço" % alvo.hospede.nome
 		"banho":
 			if alvo.guia == null or alvo.guia != quem:
 				return "Leve %s pela guia até a banheira" % alvo.hospede.nome
@@ -1103,6 +1108,8 @@ func concluir_cuidado(tipo: String, alvo: Node3D, quem: Pessoa) -> void:
 			alvo.comer()
 			alvo.comeu_especial = alvo.comeu_especial or alvo.hospede.especial == "dieta"
 			registrar("refeicoes")
+		"agua":
+			alvo.beber()
 		"banho":
 			partida.estoque.xampu -= 1
 			registrar("banhos")

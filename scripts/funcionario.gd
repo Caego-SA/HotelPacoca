@@ -108,9 +108,10 @@ func _entrada(p: Pet) -> Vector3:
 func _planejar() -> Array[Dictionary]:
 	match funcao:
 		"tratador":
-			alvo = _mais_urgente("comida", func(p: Pet) -> bool: return hotel.impedimento("comida", p, self) == "")
-			if alvo != null:
-				return [{"faz": "ir_alvo"}, {"faz": "cuidar", "tipo": "comida"}]
+			for tipo: String in ["comida", "agua"]:
+				alvo = _mais_urgente(tipo, func(p: Pet) -> bool: return hotel.impedimento(tipo, p, self) == "")
+				if alvo != null:
+					return [{"faz": "ir_alvo"}, {"faz": "cuidar", "tipo": tipo}]
 		"banhista":
 			if hotel.partida.estoque.xampu > 0:
 				alvo = _mais_urgente("banho", func(_p: Pet) -> bool: return true)

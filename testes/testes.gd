@@ -21,6 +21,7 @@ func _rodar() -> void:
 	await _testar_caminhos()
 	await _testar_corpo_acompanha()
 	await _testar_espacos()
+	await _testar_agua()
 	_testar_eventos_e_amizade()
 	await _testar_novidades_do_dia()
 	await _testar_clinica()
@@ -396,6 +397,65 @@ func _testar_espacos() -> void:
 
 
 ## Durante a noite, pets acordam e a casa chama; atender rende algo, e ignorar não custa nada.
+## Uma vez por dia, cada pet fica com sede e bebe no próprio espaço, sem gastar suprimentos.
+func _testar_agua() -> void:
+	var p := Partida.nova()
+	p.itens.assign(["viveiro", "toca"])
+	p.espacos = 8
+	for dia in range(1, 20):
+		p.dia = dia
+		for q in p.hospedes():
+			var sedes: Array = q.pedidos.filter(func(x: Dictionary) -> bool: return x.tipo == "agua")
+			_confere(sedes.size() == 1 and sedes[0].hora >= Regras.SEDE_DE and sedes[0].hora <= Regras.SEDE_ATE, "%s tem sede uma vez por dia" % q.especie)
+	# Um jogo salvo de antes da água, com um pet que dormiu no hotel.
+	p = Partida.de_dados({"versao": 2, "semente": 9, "dia": 6, "moedas": 50, "estoque": {"racao": 3}, "espacos": 5, "divisorias": [],
+		"comedouros": [], "itens": [], "funcionarios": [], "hospedados": [{"nome": "Thor", "especie": "cao", "temperamento": "calmo",
+		"especial": "", "pelo": 1, "vip": false, "dias": 3, "dia_da_estadia": 2, "espaco": 0, "satisfacao": 80}]})
+	_confere(p.hospedes().size() == 5 and p.hospedes().all(func(q: Dictionary) -> bool: return Regras.pede(q, "agua")), "jogo salvo antes da água continua valendo")
+
+	var h := _hotel()
+	_abrir(h, [_com_sede("cao"), _com_sede("cao")])
+	h.partida.estoque.racao = 0
+	h.avancar(4.0)
+	var pet := h.pets[0]
+	_confere(pet.pendente("agua") and not h.mapa._aguas[0].visible and h.mapa._aguas[2].visible, "com sede, o pote do pet fica vazio")
+	h.jogador.position = Mapa.centro_espaco(0) + Vector3(0, 0, 2.6)
+	_confere(h.jogador.opcao_cuidar().get("tipo") == "agua", "E enche o pote de água")
+	var antes := pet.satisfacao
+	h.jogador.apertar_cuidar()
+	h.avancar(Regras.DURACAO.agua + 0.1)
+	_confere(not pet.pendente("agua") and pet.satisfacao > antes and h.mapa._aguas[0].visible, "a água agrada e enche o pote")
+	var bebeu := false
+	for i in 120:
+		h.avancar(1.0 / 30.0)
+		bebeu = bebeu or (pet._canto() == "beber" and pet._chegou() and pet._animacoes.current_animation == "eat")
+	_confere(bebeu and pet._canto() == "cama", "o pet vai até o pote, bebe e volta")
+	h.guiar(h.jogador, h.pets[1])
+	_confere(h.impedimento("agua", h.pets[1], h.jogador).contains("só bebe no próprio espaço"), "fora do espaço não bebe")
+	_confere("faltou água" in h.pets[1].fechar_conta(), "o resumo mostra quem ficou com sede")
+	h.free()
+
+	for ajuda in ["tratador", "comedouro"]:
+		h = _hotel()
+		if ajuda == "tratador":
+			h.partida.funcionarios.append("tratador")
+		else:
+			h.partida.comedouros.append(0)
+		_abrir(h, [_com_sede("gato")])
+		h.jogador.position = Vector3.ZERO
+		h.avancar(30.0)
+		_confere(not h.pets[0].pendente("agua"), "%s serve água" % ajuda)
+		h.free()
+	await process_frame
+
+
+func _com_sede(especie: String) -> Dictionary:
+	var h := _hospede(especie)
+	h.pedidos.assign([Regras._pedido("agua", 0.0)])
+	h.sujeiras.clear()
+	return h
+
+
 func _testar_chamados() -> void:
 	for nomes in [[], ["Thor"], ["Thor", "Mel", "Piu", "Bolota"]]:
 		for semente in 20:

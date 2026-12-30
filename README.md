@@ -11,7 +11,7 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 | Tecla | Ação |
 | --- | --- |
 | WASD ou setas | Andar |
-| E ou espaço | Cuidar: comida, banho, remédio, clínica, aula, limpeza, separar, carinho |
+| E ou espaço | Cuidar: comida, água, banho, remédio, clínica, aula, limpeza, separar, carinho |
 | Q | Pegar o pet pela guia, ou deixá-lo no lugar |
 | R | Dar um petisco ou biscoito, depois de liberado |
 | T | Dar um sachê, feito na fábrica |
@@ -19,6 +19,10 @@ O visual é low poly facetado, com arte gratuita: cães e gatos do [Quaternius](
 | Esc ou P | Pausar |
 | 1, 2 e 3 | Ar do hotel: esfriar, desligar e aquecer |
 | M | Ligar ou desligar o som |
+
+## Água
+
+Uma vez por dia, entre as refeições, cada pet fica com sede e o pote de água do espaço dele esvazia. O jogador enche o pote com E, sem gastar suprimentos, e o pet vai até lá beber. Como a comida, a água só é servida no próprio espaço, e deixar o pet esperando derruba a satisfação. O tratador e o comedouro automático também servem água.
 
 ## Temperatura
 

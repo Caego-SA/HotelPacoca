@@ -56,7 +56,7 @@ const FATOR_VIP := 2.0
 const CHANCE_VIP := 0.2
 
 const SATISFACAO_INICIAL := 70.0
-const GANHO := {"comida": 8.0, "banho": 10.0, "brincar": 10.0, "remedio": 5.0, "petisco": 12.0, "biscoito": 20.0, "carinho": 4.0,
+const GANHO := {"comida": 8.0, "agua": 5.0, "banho": 10.0, "brincar": 10.0, "remedio": 5.0, "petisco": 12.0, "biscoito": 20.0, "carinho": 4.0,
 	"vacina": 3.0, "tratamento": 10.0, "castracao": 6.0, "emergencia": 15.0, "aula": 8.0}
 const GANHO_BRINCAR_BRINCALHAO := 18.0
 const TOLERANCIA_PEDIDO := 35.0
@@ -70,7 +70,11 @@ const RAIO_SUJEIRA := 3.2
 
 ## Segundos que o pet passa no pote e no banheiro do seu espaço.
 const TEMPO_COMER := 2.5
+const TEMPO_BEBER := 2.0
 const TEMPO_BANHEIRO := 2.0
+## A sede vem uma vez por dia, entre as duas refeições: segundos contados da chegada ou do amanhecer.
+const SEDE_DE := 60.0
+const SEDE_ATE := 140.0
 ## Quanto ele segura a vontade se for tirado do espaço a caminho do banheiro.
 const TEMPO_SEGURAR := 6.0
 
@@ -81,7 +85,7 @@ const TEMPO_BRINCAR := 12.0
 ## Segundos de cada carinho da máquina, que dá em seguida todos os que faltam para o limite do dia.
 const TEMPO_MAQUINA := 1.2
 
-const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2,
+const DURACAO := {"comida": 1.5, "agua": 1.2, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2,
 	"vacina": 2.5, "tratamento": 5.0, "castracao": 6.0, "emergencia": 5.0, "aula": 7.0,
 	"pesadelo": 1.5, "sede": 1.2, "frio": 1.2, "telefone": 1.5, "torneira": 1.2,
 	"ovos": 2.0, "leite": 3.0, "la": 3.0, "colheita": 2.5, "trufas": 2.5,
@@ -270,7 +274,7 @@ const CHANCE_ESPECIE_NOVA := 0.2
 const ESPECIE_NOVA_POR_DIA := 2
 
 const FUNCIONARIOS := {
-	"tratador": {"nome": "Tratador", "salario": 40, "faz": "serve comida"},
+	"tratador": {"nome": "Tratador", "salario": 40, "faz": "serve comida e água"},
 	"banhista": {"nome": "Banhista", "salario": 40, "faz": "dá banho"},
 	"monitor": {"nome": "Monitor", "salario": 50, "faz": "leva para brincar e separa"},
 	"limpeza": {"nome": "Auxiliar de limpeza", "salario": 40, "faz": "limpa xixi e cocô"},
@@ -339,7 +343,7 @@ const REPUTACAO_SATISFEITO := 1
 const NOME_ESPECIE := {"cao": "cão", "gato": "gato", "passaro": "pássaro", "hamster": "hamster"}
 const NOME_TEMPERAMENTO := {"calmo": "calmo", "brincalhao": "brincalhão", "territorial": "territorial"}
 const NOME_ESPECIAL := {"": "", "remedio": "remédio", "dieta": "dieta especial"}
-const NOME_PEDIDO := {"comida": "comida", "banho": "banho", "brincar": "brincar", "remedio": "remédio",
+const NOME_PEDIDO := {"comida": "comida", "agua": "água", "banho": "banho", "brincar": "brincar", "remedio": "remédio",
 	"vacina": "vacina", "tratamento": "tratamento", "castracao": "castração", "emergencia": "socorro urgente", "aula": "aula"}
 
 const NOMES := [
@@ -461,6 +465,9 @@ static func gerar_hospedes(semente: int, dia: int, quantidade: int, com_vip := f
 
 ## O que um pet pede e suja em um dia, com as horas contadas da chegada ou do amanhecer.
 static func _rotina(sorteio: RandomNumberGenerator, especial: String) -> Dictionary:
+	# Um sorteio à parte, para a sede não mudar quem chega nem a hora do resto.
+	var sede := RandomNumberGenerator.new()
+	sede.seed = hash([sorteio.state, "agua"])
 	var pedidos: Array[Dictionary] = [
 		_pedido("comida", sorteio.randf_range(10, 25)),
 		_pedido("banho", sorteio.randf_range(40, 130)),
@@ -469,6 +476,7 @@ static func _rotina(sorteio: RandomNumberGenerator, especial: String) -> Diction
 	]
 	if especial == "remedio":
 		pedidos.append(_pedido("remedio", sorteio.randf_range(30, 150)))
+	pedidos.append(_pedido("agua", sede.randf_range(SEDE_DE, SEDE_ATE)))
 	var sujeiras: Array[float] = [sorteio.randf_range(30, 120)]
 	if sorteio.randf() < 0.5:
 		sujeiras.append(sorteio.randf_range(130, 210))

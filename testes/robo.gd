@@ -176,7 +176,7 @@ func _planejar() -> void:
 		if p.guia == null and (_pode_atender(p) or _pode_treinar(p)):
 			_plano = [{"alvo": p, "tecla": "Q"}]
 			return
-		if hotel.pode_cuidar("comida", p, eu) or hotel.pode_cuidar("remedio", p, eu):
+		if hotel.pode_cuidar("comida", p, eu) or hotel.pode_cuidar("agua", p, eu) or hotel.pode_cuidar("remedio", p, eu):
 			_plano = [{"alvo": p, "tecla": "E"}]
 			return
 		if (p.pendente("banho") and hotel.partida.estoque.xampu > 0) or (p.pendente("brincar") and _cabe_na_area(p)):
