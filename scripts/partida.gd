@@ -31,6 +31,8 @@ var hospedados: Array[Dictionary] = []
 var tudo_liberado := false
 ## Se o desafio de hoje foi aceito. Não vai para o jogo salvo, que só é gravado no fim do dia.
 var desafio_aceito := false
+## A rota do táxi para hoje. Também não vai para o jogo salvo.
+var _rota: Rota
 
 
 static func nova(no_jogo := 1) -> Partida:
@@ -65,6 +67,19 @@ func hospedes() -> Array[Dictionary]:
 	Regras.aulas_do_dia(lista, semente, dia, itens, clientes)
 	Regras.castracoes_do_dia(lista, semente, dia, itens, clientes)
 	return lista
+
+
+## A rota do táxi de hoje, vazia até o jogador traçar, ou null sem o táxi.
+func rota() -> Rota:
+	if not "taxi" in itens:
+		return null
+	var nomes := hospedes().filter(func(h: Dictionary) -> bool: return h.dia_da_estadia == 1).map(func(h: Dictionary) -> String: return h.nome)
+	if _rota == null or _rota.dia != dia or _rota.casas.keys() != nomes:
+		var nova_rota := Rota.criar(semente, dia, nomes)
+		if _rota != null:
+			nova_rota.aproveitar(_rota)
+		_rota = nova_rota
+	return _rota
 
 
 func evento() -> String:

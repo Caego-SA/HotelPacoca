@@ -41,6 +41,10 @@ A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem
 - **Parque dos pets (nível 12):** um segundo lugar para brincar, longe da área comum.
 - **Fazenda (nível 20, 3.000 moedas):** fica depois do parque. Tem ovos, leite, lã, horta, trufas, carnes de boi, frango e porco, peixes, milho e trigo, cada um colhido uma vez por dia com E. A colheita vai no carrinho até a distribuição, e o trigo passa antes pelo moinho, que faz a farinha. Tudo entregue rende 500 moedas no fim do dia; o que fica no carrinho não rende.
 
+## Táxi
+
+A partir do nível 4, a loja vende o táxi (300 moedas), que busca até 4 pets em casa. Na preparação do dia, o botão "Montar a rota do táxi" abre o mapa da cidade. Quem traça a rota é o jogador: um clique em uma casa manda o táxi buscar aquele pet, e um clique em uma esquina escolhe por onde ele passa, para fugir do trânsito. Cada pet paga 20 moedas, e cada minuto gasta 1 de gasolina. Quem passa até 10 minutos a bordo chega contente, e quem dá uma volta maior chega cansado. O táxi sai quando o hotel abre e volta com todos juntos. Os outros pets chegam com os tutores, como sempre. Cada pet mora sempre na mesma casa, e o trânsito muda todo dia.
+
 ## Máquina de carinho
 
 A partir do nível 6, a loja vende a máquina de carinho (250 moedas), que fica na área comum. Ela chama um pet por vez para a almofada, e uma mão de luva faz 3 carinhos seguidos nele, sem a pausa que o jogador espera entre um e outro. Cada um vale o mesmo que o do jogador e entra na conta dos 3 por dia de cada pet: quem já ganhou algum recebe só os que faltam. O pet continua a brincar enquanto isso. Ela ocupou o lugar da máquina de carrinho: quem tinha comprado uma ficou com a outra.
@@ -89,6 +93,7 @@ Cada envio para `main` roda os dois testes e, se passarem, publica o jogo no Git
 | `scripts/hotel.gd` | O andamento do dia e as regras dos cuidados |
 | `scripts/pet.gd`, `jogador.gd`, `funcionario.gd` | Os personagens |
 | `scripts/aspirador.gd` | O aspirador robô: o corpo, o caminho até a sujeira e a volta à base |
+| `scripts/rota.gd`, `cidade.gd`, `taxi.gd` | O táxi: as contas da rota, o mapa em que ela é traçada e o carro |
 | `scripts/mapa.gd` | O cenário, os obstáculos e o lugar da cama, da comida e do banheiro em cada espaço |
 | `scripts/fazenda.gd` | A fazenda: os animais, as plantações, o moinho, a distribuição e o carrinho |
 | `scripts/interface.gd`, `baloes.gd` | As telas e os balões de pedido |

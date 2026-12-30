@@ -347,6 +347,11 @@ func camera_de() -> float:
 	return -18.0 if _tem_ala else -7.0
 
 
+## Até onde a câmera segue o jogador para a frente: com o táxi, a vaga dele aparece.
+func camera_frente() -> float:
+	return 4.9 if _itens["taxi"].visible else 3.5
+
+
 ## Até onde a câmera segue o jogador para a direita.
 func camera_ate() -> float:
 	if _tem_fazenda:
@@ -1007,7 +1012,7 @@ func mostrar_ar(modo: int) -> void:
 
 func _montar_enfeites() -> void:
 	var bandeirinhas := _enfeite("bandeirinhas")
-	_varal(bandeirinhas, Vector3(-4.6, 1.9, 9.8), Vector3(1.6, 1.9, 9.8), 14)
+	_varal(bandeirinhas, Vector3(-4.4, 1.9, 8.4), Vector3(1.6, 1.9, 8.4), 14)  # Atrás da vaga do táxi.
 
 	var canteiro := _enfeite("canteiro")
 	Formas.caixa(canteiro, Vector3(3.4, 0.2, 1.0), Vector3(6.0, 0, 9.4), Color("8a5a34"))
@@ -1051,6 +1056,13 @@ func _item(id: String) -> Node3D:
 
 ## Tudo fica encostado nas paredes ou no alto, fora do caminho.
 func _montar_itens() -> void:
+	var ponto_de_taxi := _item("taxi")
+	Formas.caixa(ponto_de_taxi, Vector3(4.3, 0.04, 1.9), Vector3(-3.1, -0.02, Taxi.VAGA.z), Color("8f8a86"))
+	for x in [-4.5, -0.98]:
+		Formas.caixa(ponto_de_taxi, Vector3(0.08, 0.02, 1.7), Vector3(x, 0.01, Taxi.VAGA.z), CREME)
+	Formas.caixa(ponto_de_taxi, Vector3(0.08, 1.5, 0.08), Vector3(-0.6, 0.75, 9.1), Color("4a4038"))
+	_quadro("Táxi", Vector3(-0.6, 1.6, 9.1), Vector2(1.1, 0.5), Color("e0a526"), ponto_de_taxi)
+
 	var caminhas := _item("caminhas")
 	for i in Regras.ESPACOS_MAXIMO:
 		var macia := Node3D.new()

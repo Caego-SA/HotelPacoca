@@ -66,6 +66,22 @@ func comprar() -> void:
 			j.comprar_item(id)
 	if j.moedas > Regras.PRECO_ESPACO + 80:
 		j.comprar_espaco()
+	tracar_rota()
+
+
+## Vai à casa mais longe do hotel e, na volta, busca quem estiver mais perto do táxi.
+func tracar_rota() -> void:
+	var rota := hotel.partida.rota()
+	if rota == null:
+		return
+	rota.limpar()
+	var hotel_na_cidade := Regras.HOTEL_NA_CIDADE
+	var faltam := rota.casas.values()
+	faltam.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Rota._distancia(a, hotel_na_cidade) > Rota._distancia(b, hotel_na_cidade))
+	while not faltam.is_empty() and rota.quantos() < Regras.LUGARES_TAXI:
+		rota.seguir(faltam.pop_front())
+		var aqui := rota.ida()[-1]
+		faltam.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Rota._distancia(a, aqui) < Rota._distancia(b, aqui))
 
 
 func decidir(dt: float) -> void:

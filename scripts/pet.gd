@@ -292,7 +292,8 @@ func mover(dt: float) -> void:
 			position = position.move_toward(Vector3(mira.x, position.y, mira.z), (d.length() - 1.0) * minf(1.0, dt * 10.0))
 		position.y = 0
 	elif lugar == Lugar.RECEPCAO:
-		position = position.move_toward(vaga, dt * 3.0)
+		# Quem desce do táxi, no jardim, passa antes pela porta.
+		position = position.move_toward(Mapa.PORTA if position.z > Mapa.PORTA.z + 0.01 else vaga, dt * 3.0)
 	elif lugar == Lugar.ESPACO:
 		position = position.move_toward(Mapa.pelo_portao(position, _parada()), dt * 3.0)
 	elif lugar == Lugar.AREA:

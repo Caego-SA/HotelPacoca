@@ -21,6 +21,7 @@ const TEXTOS := {
 	"castracoes": "Castre %d pets",
 	"emergencias": "Atenda %d emergências a tempo",
 	"aulas": "Dê %d aulas de adestramento",
+	"taxi": "Busque %d pets de táxi",
 	"desafios": "Vença %d desafios do dia",
 }
 
@@ -48,6 +49,8 @@ static func disponiveis(partida: Partida) -> Array[String]:
 		tipos.append("emergencias")
 	if "adestramento" in partida.itens:
 		tipos.append("aulas")
+	if "taxi" in partida.itens:
+		tipos.append("taxi")
 	if partida.liberado("desafio"):
 		tipos.append("desafios")
 	return tipos
@@ -67,6 +70,7 @@ static func criar(tipo: String, partida: Partida) -> Dictionary:
 		"limpezas": meta = 2 + nivel
 		"carinhos": meta = 3 + nivel
 		"coracoes": meta = 2 + nivel
+		"taxi": meta = 3 + floori(nivel / 3.0)
 		"petiscos": meta = 1 + nivel
 		"contentes": meta = 2 + nivel
 		"paz": meta = 1 + floori(nivel / 4.0)
