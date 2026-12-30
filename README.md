@@ -43,7 +43,7 @@ A partir do nível 8, o terreno ao lado pode ser comprado. Ele abre uma passagem
 
 ## Máquina de carinho
 
-A partir do nível 6, a loja vende a máquina de carinho (250 moedas), que fica na área comum. Ela chama um pet por vez para a almofada, e uma mão de luva faz carinho nele. Vale o mesmo que o carinho do jogador e entra na conta dos 3 carinhos por dia de cada pet. O pet continua a brincar enquanto isso. Ela ocupou o lugar da máquina de carrinho: quem tinha comprado uma ficou com a outra.
+A partir do nível 6, a loja vende a máquina de carinho (250 moedas), que fica na área comum. Ela chama um pet por vez para a almofada, e uma mão de luva faz 3 carinhos seguidos nele, sem a pausa que o jogador espera entre um e outro. Cada um vale o mesmo que o do jogador e entra na conta dos 3 por dia de cada pet: quem já ganhou algum recebe só os que faltam. O pet continua a brincar enquanto isso. Ela ocupou o lugar da máquina de carrinho: quem tinha comprado uma ficou com a outra.
 
 ## Aspirador robô
 

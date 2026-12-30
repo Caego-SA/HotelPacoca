@@ -78,8 +78,8 @@ const AVISO_CONFLITO := 6.0
 const AVISO_CONFLITO_MUSICA := 10.0
 const PAUSA_CONFLITO := 12.0
 const TEMPO_BRINCAR := 12.0
-## Segundos que o pet passa na almofada da máquina de carinho até ganhar o carinho.
-const TEMPO_MAQUINA := 3.0
+## Segundos de cada carinho da máquina, que dá em seguida todos os que faltam para o limite do dia.
+const TEMPO_MAQUINA := 1.2
 
 const DURACAO := {"comida": 1.5, "banho": 4.5, "remedio": 1.5, "limpar": 1.0, "separar": 0.4, "carinho": 1.2,
 	"vacina": 2.5, "tratamento": 5.0, "castracao": 6.0, "emergencia": 5.0, "aula": 7.0,
@@ -249,7 +249,7 @@ const ITENS := {
 	"caminhas": {"nome": "Caminhas macias", "faz": "nos espaços, a satisfação cai mais devagar", "preco": 180, "nivel": 5},
 	"aspirador": {"nome": "Aspirador robô", "faz": "limpa sozinho xixi e cocô, sem salário, mas devagar", "preco": 350, "nivel": 5},
 	"viveiro": {"nome": "Viveiro para pássaros", "faz": "chegam pássaros, com diária de 70 moedas", "preco": 300, "nivel": 6},
-	"carinho": {"nome": "Máquina de carinho", "faz": "na área comum, faz carinho em um pet por vez, igual ao seu", "preco": 250, "nivel": 6},
+	"carinho": {"nome": "Máquina de carinho", "faz": "na área comum, dá 3 carinhos seguidos em um pet por vez", "preco": 250, "nivel": 6},
 	"tunel": {"nome": "Túnel de brincar", "faz": "brincadeira na metade do tempo", "preco": 200, "nivel": 7},
 	"vasos": {"nome": "Vasos de plantas", "faz": "a gorjeta sobe de 20% para 30%", "preco": 220, "nivel": 7},
 	"musica": {"nome": "Música calma", "faz": "mais tempo para separar os pets", "preco": 200, "nivel": 8},

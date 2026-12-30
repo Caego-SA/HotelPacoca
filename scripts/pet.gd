@@ -29,7 +29,7 @@ var exposicao := 0.0
 var vacinado_hoje := false
 var castrado_hoje := false
 var brincando := 0.0
-## Se está usando a máquina de carinho, se já chegou à almofada e quantos segundos faltam nela.
+## Se está usando a máquina de carinho, se já chegou à almofada e quantos segundos faltam para o próximo carinho.
 var na_maquina := false
 var na_almofada := false
 var resta_maquina := 0.0
@@ -116,6 +116,11 @@ func castrar() -> void:
 		if p.tipo in Regras.PARADO_NO_REPOUSO:
 			p.estado = "feito"
 	Personagens.por_colar(_corpo, hospede.especie)
+
+
+## A máquina não espera a pausa entre os carinhos do jogador.
+func quer_maquina() -> bool:
+	return carinhos < Regras.CARINHOS_POR_DIA and rival == null
 
 
 func usar_maquina() -> void:
