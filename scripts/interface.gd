@@ -30,6 +30,7 @@ var _fora: Label
 ## Os botões do ar, na ordem esfriar, desligar e aquecer, e o estilo de cada um ligado e desligado.
 var _botoes_ar: Array[Button] = []
 var _ar_mostrado := 99
+var _taxi: Label
 var _dica: Label
 var _ficha: PanelContainer
 var _ficha_texto: Label
@@ -124,6 +125,7 @@ func _montar_hud() -> void:
 	_nivel = _rotulo(esquerda, "", 16, DESTAQUE)
 	_reputacao = _barra_reputacao(esquerda)
 	_evento = _rotulo(esquerda, "", 15, SUAVE)
+	_taxi = _rotulo(esquerda, "", 15, DESTAQUE)
 	_montar_temperatura(esquerda)
 	var canto: PanelContainer = _painel_fixo(Control.PRESET_BOTTOM_RIGHT, 15).get_parent()
 	canto.get_child(0).queue_free()
@@ -246,6 +248,9 @@ func _process(_delta: float) -> void:
 		_evento.text = _evento.text + "\n" if _evento.visible else ""
 		_evento.text += _andamento_desafio()
 		_evento.visible = true
+	var no_taxi := hotel.taxi.a_bordo.size()
+	_taxi.visible = no_taxi > 0
+	_taxi.text = "Táxi: %d a bordo, chega em %d s" % [no_taxi, ceili(hotel.taxi.falta)] if hotel.taxi.falta > 0.0 else "Táxi: os pets estão descendo"
 	_nivel.text = "Nível %d" % hotel.partida.nivel
 	_reputacao.max_value = Regras.reputacao_do_nivel(hotel.partida.nivel)
 	_reputacao.value = hotel.partida.reputacao
@@ -673,9 +678,14 @@ func _tela_preparar() -> void:
 	_melhorias(loja)
 	if not j.liberado("ala"):
 		_expansao(loja)
-	var abrir := _botao(direita, "Abrir o hotel", hotel.abrir_hotel)
-	abrir.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_principal(abrir)
+	var fim := _linha(direita, 12)
+	fim.alignment = BoxContainer.ALIGNMENT_END
+	var rota := j.rota()
+	if rota != null:
+		var taxi := _botao(fim, "Montar a rota do táxi" if rota.quantos() == 0 else "Rota do táxi: %d de %d" % [rota.quantos(), Regras.LUGARES_TAXI], _abrir_rota)
+		if rota.quantos() == 0 and not rota.casas.is_empty():
+			taxi.add_theme_stylebox_override("normal", _caixa(Color("ffc928"), 10, 10))
+	_principal(_botao(fim, "Abrir o hotel", hotel.abrir_hotel))
 
 
 ## Uma lista que rola quando passa da altura. A loja é refeita a cada compra, então
@@ -727,6 +737,58 @@ func _coracoes(pai: Control, cheios: int, tamanho: float) -> void:
 		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		c.modulate = Color("e8476c") if i < cheios else Color("e3d3b8")
 		l.add_child(c)
+
+
+## O mapa em que se traça a rota do táxi. Ele sai quando o hotel abre.
+func _abrir_rota() -> void:
+	_tela.queue_free()
+	var rota := hotel.partida.rota()
+	var v := _janela(1180)
+	var topo := _linha(v, 16)
+	_esticar(_rotulo(topo, "Rota do táxi", 30))
+	_rotulo(topo, "Clique nas casas para buscar os pets. Para escolher as ruas, clique nas esquinas.", 16, SUAVE).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var meio := _linha(v, 20)
+	var cidade := Cidade.criar(rota, hotel.partida.hospedes().filter(func(h: Dictionary) -> bool: return h.dia_da_estadia == 1))
+	meio.add_child(cidade)
+	var lado := _coluna(meio, 6)
+	_esticar(lado)
+	var contas := _coluna(lado, 6)
+	_esticar_altura(lado)
+	_rotulo(lado, "Cada pet paga %d moedas, e cada minuto gasta %d de gasolina. Rua laranja tem trânsito: demora %d minutos em vez de %d. Até %d minutos a bordo, o pet chega contente (+%d); mais que isso, cansado (-%d)." \
+			% [Regras.TARIFA_TAXI, Regras.GASOLINA_POR_MINUTO, Regras.MINUTOS_TRANSITO, Regras.MINUTOS_RUA, Regras.PASSEIO_CURTO, Regras.GANHO_PASSEIO, Regras.PERDA_PASSEIO], 14, SUAVE).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var botoes := _linha(v)
+	var recado := _rotulo(botoes, "", 17, DESTAQUE)
+	_esticar(recado)
+	var escrever := func() -> void:
+		recado.text = ""
+		for c in contas.get_children():
+			c.free()
+		_contas_da_rota(contas, rota)
+		cidade.queue_redraw()
+	cidade.tracou.connect(func() -> void:
+		hotel.som.tocar("clique")
+		escrever.call())
+	cidade.recusou.connect(func(motivo: String) -> void: recado.text = motivo)
+	_botao(botoes, "Desfazer", func() -> void:
+		rota.desfazer()
+		escrever.call())
+	_botao(botoes, "Limpar", func() -> void:
+		rota.limpar()
+		escrever.call())
+	_principal(_botao(botoes, "Pronto", _trocar_tela))
+	escrever.call()
+
+
+func _contas_da_rota(pai: Control, rota: Rota) -> void:
+	_rotulo(pai, "A bordo: %d de %d" % [rota.quantos(), Regras.LUGARES_TAXI], 20, DESTAQUE)
+	var ordem := 0
+	for p in rota.passageiros():
+		ordem += 1
+		_rotulo(pai, "%d. %s: %d min, %s" % [ordem, p.nome, p.passeio, "contente" if p.contente else "cansado"], 16, Color("2f7d4a") if p.contente else Color("c4301f"))
+	if ordem == 0:
+		_rotulo(pai, "Sem rota, o táxi fica parado\ne os tutores trazem os pets.", 16, SUAVE)
+	_rotulo(pai, "Rota: %d de %d min" % [rota.minutos(), Regras.TANQUE_TAXI], 17)
+	_rotulo(pai, "Rende: %d moedas" % rota.ganho(), 17)
 
 
 ## Onde se digita o código que libera tudo.
@@ -959,6 +1021,8 @@ func _tela_resumo() -> void:
 		da_clinica += "     Castração: %d" % r.castracao
 	if r.escola > 0:
 		da_clinica += "     Escola: %d" % r.escola
+	if r.de_taxi > 0:
+		da_clinica += "     Táxi: %d" % r.taxi
 	_rotulo(v, "Recebido: %d%s     Salários: %d     Em caixa: %s moedas" % [r.recebido, da_clinica, r.salarios, Regras.com_pontos(hotel.partida.moedas)], 20, DESTAQUE)
 	# Em um dia cheio de conquistas, a lista rola em vez de passar da tela.
 	var quantas: int = int(not r.dormem.is_empty()) + int(r.fiscal != "") + int(r.desafio != "") + int(not r.servicos.is_empty()) + int(r.aulas > 0) + int(r.entregues + r.sobrou > 0) + int(not r.amigos.is_empty()) + r.enfeites.size() + r.cumpridos.size()

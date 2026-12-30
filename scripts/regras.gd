@@ -211,6 +211,27 @@ const PRODUTOS := {
 }
 const TRABALHOS := {"moer": "Moer o trigo no moinho", "entregar": "Entregar a carga na distribuição"}
 
+## O táxi busca os pets em casa, pela rota que o jogador traça na preparação. A cidade é uma grade de
+## esquinas, com o hotel embaixo, no meio. Quem passa pouco tempo a bordo chega contente; quem dá
+## a volta toda chega cansado.
+const CIDADE := Vector2i(9, 5)
+const HOTEL_NA_CIDADE := Vector2i(4, 4)
+## Quantas ruas separam do hotel a casa mais próxima.
+const CASA_MAIS_PERTO := 2
+const RUAS_COM_TRANSITO := 14
+const MINUTOS_RUA := 1
+const MINUTOS_TRANSITO := 3
+const LUGARES_TAXI := 4
+## Quantos minutos a rota pode ter, com a volta.
+const TANQUE_TAXI := 30
+const TARIFA_TAXI := 20
+const GASOLINA_POR_MINUTO := 1
+const PASSEIO_CURTO := 10
+const GANHO_PASSEIO := 8.0
+const PERDA_PASSEIO := 5.0
+## Segundos do dia que cada minuto de rota demora: com o tanque todo, o táxi volta antes do último tutor.
+const SEGUNDOS_POR_MINUTO := 3.0
+
 ## Desafio do dia: o jogador aposta antes de abrir e recebe o prêmio se cumprir.
 const DESAFIOS := {
 	"paz": {"nome": "Nenhuma briga hoje", "aposta": 100, "premio": 250, "reputacao": 4},
@@ -246,6 +267,7 @@ const FUNCIONARIOS := {
 const ITENS := {
 	"tenis": {"nome": "Tênis confortável", "faz": "você anda 25% mais rápido", "preco": 100, "nivel": 3},
 	"banheira": {"nome": "Banheira melhor", "faz": "banho na metade do tempo", "preco": 150, "nivel": 4},
+	"taxi": {"nome": "Táxi do hotel", "faz": "busca até 4 pets em casa, pela rota que você traça", "preco": 300, "nivel": 4},
 	"caminhas": {"nome": "Caminhas macias", "faz": "nos espaços, a satisfação cai mais devagar", "preco": 180, "nivel": 5},
 	"aspirador": {"nome": "Aspirador robô", "faz": "limpa sozinho xixi e cocô, sem salário, mas devagar", "preco": 350, "nivel": 5},
 	"viveiro": {"nome": "Viveiro para pássaros", "faz": "chegam pássaros, com diária de 70 moedas", "preco": 300, "nivel": 6},

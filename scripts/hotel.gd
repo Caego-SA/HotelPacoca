@@ -25,6 +25,7 @@ var pets: Array[Pet] = []
 var sujeiras: Array[Node3D] = []
 var equipe: Array[Funcionario] = []
 var aspirador: Aspirador
+var taxi: Taxi
 var resumo := {}
 var mapa: Mapa
 var som: Som
@@ -36,6 +37,11 @@ var hora_da_noite := 0.0
 var _chegadas: Array[Dictionary] = []
 ## Quantos chegam hoje, sem contar quem dormiu no hotel.
 var _total_chegadas := 0
+## Quantos já chegaram hoje, com o tutor ou de táxi: cada um tem o seu lugar na recepção.
+var _recebidos := 0
+## O que o táxi rendeu hoje, já sem a gasolina, e quantos pets ele trouxe.
+var _corrida := 0
+var _de_taxi := 0
 var _intervalo := Regras.INTERVALO_CHEGADA
 ## Diante de quem a ronda da noite ainda passa, em x, e há quanto tempo ela está parada.
 ## Vazia, é o jogador que anda.
@@ -77,6 +83,9 @@ func _ready() -> void:
 	aspirador = Aspirador.new()
 	aspirador.hotel = self
 	add_child(aspirador)
+	taxi = Taxi.new()
+	taxi.hotel = self
+	add_child(taxi)
 	camera = Camera3D.new()
 	camera.fov = 45
 	add_child(camera)
@@ -168,7 +177,7 @@ func _iluminar() -> void:
 
 
 func _seguir_jogador(peso: float) -> void:
-	var alvo := Vector3(clampf(jogador.position.x, mapa.camera_de(), mapa.camera_ate()), 0, clampf(jogador.position.z, -4.5, 3.5))
+	var alvo := Vector3(clampf(jogador.position.x, mapa.camera_de(), mapa.camera_ate()), 0, clampf(jogador.position.z, -4.5, mapa.camera_frente()))
 	camera.position = camera.position.lerp(alvo + Vector3(0, 12.5, 9.5), peso)
 	camera.rotation_degrees = Vector3(-53, 0, 0)
 
@@ -388,8 +397,10 @@ func abrir_hotel() -> void:
 	if partida.evento() == "chuva":
 		for p in pets:
 			p._sujeiras.append(Regras.SUJEIRA_CHUVA)
+	_intervalo = Regras.intervalo_chegada(_chegadas.size())
+	_recebidos = 0
+	_mandar_taxi()
 	_total_chegadas = _chegadas.size()
-	_intervalo = Regras.intervalo_chegada(_total_chegadas)
 	for funcao in partida.funcionarios:
 		var f := Funcionario.new()
 		f.funcao = funcao
@@ -399,8 +410,27 @@ func abrir_hotel() -> void:
 	_mudar_fase(Fase.DIA)
 
 
+## O táxi sai para buscar quem está na rota: eles deixam de vir com o tutor.
+func _mandar_taxi() -> void:
+	_corrida = 0
+	_de_taxi = 0
+	var rota := partida.rota()
+	if rota == null or rota.quantos() == 0:
+		return
+	var passageiros: Array[Dictionary] = []
+	for p in rota.passageiros():
+		for h in _chegadas:
+			if h.nome == p.nome:
+				passageiros.append({"hospede": h, "contente": p.contente})
+	for p in passageiros:
+		_chegadas.erase(p.hospede)
+	_corrida = rota.ganho()
+	_de_taxi = passageiros.size()
+	taxi.sair(passageiros, rota.minutos())
+
+
 func pode_encerrar() -> bool:
-	return _chegadas.is_empty() and pets.all(func(p: Pet) -> bool: return p.tudo_feito())
+	return _chegadas.is_empty() and taxi.a_bordo.is_empty() and pets.all(func(p: Pet) -> bool: return p.tudo_feito())
 
 
 func encerrar_dia() -> void:
@@ -444,7 +474,8 @@ func encerrar_dia() -> void:
 	for id in entregues:
 		da_fazenda += Regras.PRODUTOS[id]
 	partida.moedas += da_fazenda
-	registrar("recebido", recebido + das_salas.clinica + das_salas.castracao + da_escola + da_fazenda)
+	partida.moedas += _corrida
+	registrar("recebido", recebido + das_salas.clinica + das_salas.castracao + da_escola + da_fazenda + _corrida)
 	if pets.all(func(p: Pet) -> bool: return p.brigas == 0):
 		registrar("paz")
 	var fiscal := ""
@@ -467,7 +498,7 @@ func encerrar_dia() -> void:
 		custo += Regras.FUNCIONARIOS[f].salario
 	resumo = {"dia": partida.dia, "contas": contas, "recebido": recebido, "salarios": custo, "sairam": salarios.sairam,
 		"cumpridos": _cumpridos.duplicate(), "niveis": _niveis.duplicate(), "fiscal": fiscal, "amigos": amigos,
-		"servicos": _servicos.duplicate(), "clinica": das_salas.clinica, "castracao": das_salas.castracao, "aulas": _aulas, "escola": da_escola, "entregues": entregues.size(), "sobrou": carga.size(), "fazenda": da_fazenda, "formados": _formados.duplicate(), "desafio": desafio, "qual_desafio": partida.desafio(),
+		"servicos": _servicos.duplicate(), "clinica": das_salas.clinica, "castracao": das_salas.castracao, "aulas": _aulas, "escola": da_escola, "entregues": entregues.size(), "sobrou": carga.size(), "fazenda": da_fazenda, "taxi": _corrida, "de_taxi": _de_taxi, "formados": _formados.duplicate(), "desafio": desafio, "qual_desafio": partida.desafio(),
 		"enfeites": partida.enfeites().filter(func(e: String) -> bool: return not e in enfeites)}
 	carga.clear()
 	mapa.fazenda.levar(jogador, 0)
@@ -555,6 +586,7 @@ func _limpar_dia() -> void:
 	for s in sujeiras:
 		s.queue_free()
 	aspirador.recolher()
+	taxi.recolher()
 	ar = 0
 	mapa.mostrar_ar(ar)
 	efeitos.limpar()
@@ -577,6 +609,7 @@ func _passo(dt: float) -> void:
 	for f in equipe:
 		f.passo(dt)
 	aspirador.passo(dt)
+	taxi.passo(dt)
 	for p in pets:
 		p.conforto = 0.6 if "caminhas" in partida.itens and p.lugar == Pet.Lugar.ESPACO else 1.0
 		p.passar_tempo(dt, _incomodos(p))
@@ -608,23 +641,43 @@ func _passo(dt: float) -> void:
 		encerrar_dia()
 
 
+## Quem desce do táxi vem sem o tutor, e o passeio muda o humor com que chega.
+func receber_do_taxi(passageiro: Dictionary) -> void:
+	var p := _hospedar(passageiro.hospede)
+	p.position = Vector3(Taxi.ESQUINA.x + 0.9, 0, Taxi.ESQUINA.z - 0.9)
+	var humor: float = Regras.GANHO_PASSEIO if passageiro.contente else -Regras.PERDA_PASSEIO
+	p.mudar_satisfacao(humor)
+	flutuou.emit(p.position, "%+d" % roundi(humor), humor > 0.0)
+	if passageiro.contente:
+		brilhou.emit("coracao", p.position)
+	avisar("%s chegou de táxi%s" % [p.hospede.nome, " e gostou do passeio" if passageiro.contente else ", cansado do passeio"])
+	registrar("taxi")
+
+
 func _receber(hospede: Dictionary) -> void:
+	var p := _hospedar(hospede)
+	p.position = Mapa.PORTA
+	efeitos.trazer(p)
+	var chegou := "voltou para ver você!" if hospede.coracoes > 0 else "chegou à recepção"
+	if hospede.dias > 1:
+		chegou = "%s para ficar %d dias" % ["voltou" if hospede.coracoes > 0 else "chegou", hospede.dias]
+	avisar("%s%s %s" % [hospede.nome, " (VIP)" if hospede.vip else "", chegou])
+
+
+## Põe no hotel um hóspede que acaba de chegar.
+func _hospedar(hospede: Dictionary) -> Pet:
 	var p := Pet.criar(hospede)
 	if "fonte" in partida.itens:
 		p.satisfacao += 7.0
 	if partida.evento() == "chuva":
 		p._sujeiras.append(Regras.SUJEIRA_CHUVA)
-	p.vaga = Mapa.vaga_recepcao(_total_chegadas - _chegadas.size() - 1)
-	p.position = Mapa.PORTA
-	efeitos.trazer(p)
+	p.vaga = Mapa.vaga_recepcao(_recebidos)
+	_recebidos += 1
 	pets.append(p)
 	add_child(p)
 	som.tocar("sino")
 	som.voz_do_pet(p)
-	var chegou := "voltou para ver você!" if hospede.coracoes > 0 else "chegou à recepção"
-	if hospede.dias > 1:
-		chegou = "%s para ficar %d dias" % ["voltou" if hospede.coracoes > 0 else "chegou", hospede.dias]
-	avisar("%s%s %s" % [hospede.nome, " (VIP)" if hospede.vip else "", chegou])
+	return p
 
 
 func temperatura_fora() -> float:

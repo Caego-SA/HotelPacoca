@@ -32,6 +32,7 @@ func _rodar() -> void:
 	await _testar_maquina_de_carinho()
 	await _testar_aspirador()
 	await _testar_temperatura()
+	await _testar_taxi()
 	_testar_desafios()
 	await _testar_especies_novas()
 	await _testar_partes_juntas()
@@ -1388,6 +1389,114 @@ func _testar_temperatura() -> void:
 	h.avancar(60)
 	_confere(Regras.graus_de_incomodo(h.temperatura) == 0.0, "o ar quente resolve o frio")
 	h.free()
+	await process_frame
+
+
+## O táxi: comprado no nível 4, busca os pets pela rota que o jogador traça.
+func _testar_taxi() -> void:
+	var p := Partida.new()
+	p.semente = 7
+	p.dia = 6
+	p.espacos = 6
+	p.moedas = 1000
+	p.nivel = 3
+	_confere(p.rota() == null and not p.comprar_item("taxi"), "o táxi vem no nível 4")
+	p.nivel = 4
+	_confere(p.comprar_item("taxi") and p.moedas == 700 and p.rota().quantos() == 0, "sem traçar, a rota fica vazia")
+
+	for semente in range(1, 30):
+		var r := Rota.criar(semente, 9, Regras.NOMES.slice(0, 12))
+		var lugares := {}
+		for nome in r.casas:
+			lugares[r.casas[nome]] = true
+		_confere(lugares.size() == 12 and not lugares.has(Regras.HOTEL_NA_CIDADE) and r.transito.size() == Regras.RUAS_COM_TRANSITO, "cada pet tem a sua casa na cidade")
+		_confere(str(r.casas) == str(Rota.criar(semente, 10, Regras.NOMES.slice(0, 12)).casas), "os pets não mudam de casa de um dia para o outro")
+		# Mesmo com trânsito, dá para buscar quem mora mais longe.
+		_confere(r.casas.values().all(func(c: Vector2i) -> bool: return r.impedimento(c) == ""), "o tanque chega a qualquer casa")
+
+	# Uma cidade montada à mão, para conferir as contas.
+	var rota := Rota.new()
+	rota.casas = {"A": Vector2i(8, 4), "B": Vector2i(6, 4), "C": Vector2i(4, 2), "D": Vector2i(2, 4), "E": Vector2i(1, 4)}
+	_confere(rota.seguir(Vector2i(8, 4)) and rota.passageiros() == [{"nome": "A", "passeio": 4, "contente": true}], "quem mora no caminho não embarca sem ser escolhido")
+	_confere(rota.minutos() == 8 and rota.ganho() == 12, "a corrida paga 20 por pet, menos a gasolina da ida e da volta")
+	rota.transito = {Vector4i(4, 4, 5, 4): true}
+	_confere(rota.minutos() == 12 and rota.passageiros()[0].passeio == 6, "o trânsito atrasa a ida e a volta")
+	rota.limpar()
+	_confere(rota.seguir(Vector2i(4, 3)) and rota.seguir(Vector2i(6, 3)) and rota.seguir(Vector2i(6, 4)) and rota.minutos() == 8 and rota.quantos() == 1, "as esquinas servem para escolher as ruas")
+	rota.desfazer()
+	_confere(rota.quantos() == 0 and rota.ida()[-1] == Vector2i(6, 3) and rota.ganho() == 0, "desfazer volta um passo")
+	rota.limpar()
+	rota.transito = {}
+	for nome in ["B", "A", "C", "D"]:
+		rota.seguir(rota.casas[nome])
+	_confere(rota.quantos() == 4 and not rota.passageiros()[0].contente and rota.passageiros()[3].contente, "quem dá a volta toda chega cansado")
+	_confere(rota.impedimento(rota.casas.E) == "O táxi está cheio" and not rota.seguir(rota.casas.E), "cabem 4 pets")
+	rota.limpar()
+	for i in 20:
+		rota.seguir(Vector2i(0, 0) if i % 2 == 0 else Vector2i(8, 0))
+	_confere(rota.minutos() <= Regras.TANQUE_TAXI and rota.impedimento(Vector2i(8, 0)) != "", "a rota não passa do tanque")
+
+	# Comprar um espaço depois de traçar traz mais gente e não apaga a rota.
+	p.espacos = 5
+	var primeiro: String = p.rota().casas.keys()[0]
+	p.rota().seguir(p.rota().casas[primeiro])
+	p.espacos = 6
+	_confere(p.rota().casas.size() == p.hospedes().size() and p.rota().quantos() == 1, "a rota continua depois de uma compra")
+	_confere(not p.para_dados().has("rota"), "a rota do dia não vai para o jogo salvo")
+	p.dia = 7
+	_confere(p.rota().quantos() == 0, "cada dia tem uma rota nova")
+	p.dia = 6
+
+	var h := _hotel()
+	h.partida = p
+	h.preparar()
+	p.rota().limpar()
+	p.rota().seguir(p.rota().casas[primeiro])
+	var contente: bool = p.rota().passageiros()[0].contente
+	var ganho := p.rota().ganho()
+	var minutos := p.rota().minutos()
+	h.abrir_hotel()
+	_confere(h.taxi.a_bordo.size() == 1 and h._chegadas.size() == 5, "quem vem de táxi não vem com o tutor")
+	h._chegadas.clear()
+	_confere(not h.pode_encerrar(), "o dia não acaba com um pet no táxi")
+	h.avancar(minutos * Regras.SEGUNDOS_POR_MINUTO - 1.0)
+	_confere(h.pets.is_empty(), "o táxi demora o tempo da rota")
+	h.avancar(1.5)
+	_confere(h.pets.size() == 1 and h.pets[0].hospede.nome == primeiro and h.taxi.position == Taxi.VAGA, "o pet desce do táxi na vaga")
+	_confere(absf(h.pets[0].satisfacao - Regras.SATISFACAO_INICIAL - (Regras.GANHO_PASSEIO if contente else -Regras.PERDA_PASSEIO)) < 0.5, "o passeio muda o humor")
+	h.avancar(6)
+	_confere(h.pets[0].position.distance_to(h.pets[0].vaga) < 0.1, "o pet entra e vai para o seu lugar na recepção")
+	var antes := p.moedas
+	h.encerrar_dia()
+	var premios := 0
+	for o in h.resumo.cumpridos:
+		premios += o.moedas
+	_confere(h.resumo.taxi == ganho and h.resumo.de_taxi == 1 and p.moedas == antes + h.resumo.recebido + ganho + premios, "a corrida entra no caixa")
+	h.free()
+
+	# Com a casa cheia e o táxi cheio, todos chegam, cada um no seu lugar.
+	h = _hotel()
+	p = h.partida
+	p.dia = 30
+	p.espacos = 12
+	p.itens.assign(["ala", "taxi"])
+	h.preparar()
+	var robo: Node = load("res://testes/robo.gd").new(h)
+	robo.tracar_rota()
+	_confere(p.rota().quantos() == Regras.LUGARES_TAXI, "dá para encher o táxi")
+	h.abrir_hotel()
+	h.avancar(130)
+	var vagas := {}
+	for q in h.pets:
+		vagas[q.vaga] = true
+	_confere(h.pets.size() == 12 and vagas.size() == 12 and h._chegadas.is_empty() and h.taxi.a_bordo.is_empty(), "todos chegam, uns de táxi e outros com o tutor")
+	robo.free()
+	h.free()
+
+	# Um jogo salvo de antes do táxi.
+	p = Partida.de_dados({"versao": 2, "semente": 9, "dia": 12, "moedas": 777, "estoque": {"racao": 3}, "espacos": 5, "divisorias": [],
+		"comedouros": [], "itens": ["tenis"], "funcionarios": [], "nivel": 9, "reputacao": 1})
+	_confere(p.rota() == null and p.comprar_item("taxi") and Partida.de_dados(JSON.parse_string(JSON.stringify(p.para_dados()))).rota() != null, "jogo salvo antes do táxi continua valendo e pode comprá-lo")
 	await process_frame
 
 
