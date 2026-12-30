@@ -771,22 +771,20 @@ func maquina_livre() -> bool:
 	return "carinho" in partida.itens and not pets.any(func(p: Pet) -> bool: return p.na_maquina)
 
 
-## A máquina de carinho chama um pet da área comum por vez. Vale como o carinho do jogador, com o mesmo
-## limite por dia e a mesma pausa. A brincadeira do pet continua a contar enquanto ele está nela.
+## A máquina de carinho chama um pet da área comum por vez e lhe dá, em seguida, os carinhos que faltam
+## para o limite do dia. Cada um vale como o do jogador. A brincadeira do pet continua a contar enquanto isso.
 func _cuidar_da_maquina(dt: float) -> void:
 	for p in pets:
-		if not p.na_maquina:
-			continue
-		if p.rival != null or not p.aceita_carinho():
-			p.sair_da_maquina()  # Está se estranhando, ou alguém fez carinho antes.
-		elif p.na_almofada:
+		if p.na_maquina and p.na_almofada:
 			p.resta_maquina -= dt
 			if p.resta_maquina <= 0.0:
-				p.sair_da_maquina()
+				p.resta_maquina = Regras.TEMPO_MAQUINA
 				concluir_cuidado("carinho", p, null)
+		if p.na_maquina and not p.quer_maquina():
+			p.sair_da_maquina()
 	if maquina_livre():
 		for p in pets_na_area():
-			if p.rival == null and p.aceita_carinho():
+			if p.quer_maquina():
 				p.usar_maquina()
 				return
 
