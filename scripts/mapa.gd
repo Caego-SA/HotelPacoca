@@ -15,8 +15,8 @@ const CAMA := Vector3(0, 0, -0.35)
 const POTES := Vector3(1.0, 0, 0.95)
 const BANHEIRO := Vector3(-1.0, 0, 0.92)
 ## Onde o pet para: ao lado dos potes, virado para eles, e em cima do banheiro.
-const PARADA := {"cama": Vector3(0, 0.1, -0.4), "comer": Vector3(0.5, 0, 0.45), "banheiro": Vector3(-0.85, 0.06, 0.9)}
-const OLHAR := {"cama": Vector3(-0.2, 0, 1), "comer": Vector3(0.75, 0, 0.6), "banheiro": Vector3(1, 0, 0.25)}
+const PARADA := {"cama": Vector3(0, 0.1, -0.4), "comer": Vector3(0.5, 0, 0.45), "beber": Vector3(0.45, 0, 0.95), "banheiro": Vector3(-0.85, 0.06, 0.9)}
+const OLHAR := {"cama": Vector3(-0.2, 0, 1), "comer": Vector3(0.75, 0, 0.6), "beber": Vector3(0.75, 0, 0.3), "banheiro": Vector3(1, 0, 0.25)}
 const AREA := Rect2(4.0, 1.0, 7.5, 5.5)
 ## O terreno ao lado: a passagem na parede leste, a escola ao fundo e o parque na frente.
 const LIMITE_LESTE := 21.3
@@ -111,6 +111,8 @@ var _grades: Array[Node3D] = []
 var _portoes: Array[Array] = []
 var _abertura: Array[float] = []
 var _racoes: Array[Node3D] = []
+## A água de cada pote, que some quando o pet pede mais.
+var _aguas: Array[Node3D] = []
 ## Em cada espaço, a mobília de cada tipo de hóspede. "cama" serve a cães, gatos e ao espaço vazio.
 var _mobilias: Array[Dictionary] = []
 var _macias: Array[Node3D] = []
@@ -395,7 +397,7 @@ func atualizar(partida: Partida) -> void:
 	_festa.visible = partida.evento() == "festa"
 
 
-## O que muda nos espaços ao longo do dia: portões, ração nos potes e o banheiro de cada hóspede.
+## O que muda nos espaços ao longo do dia: portões, ração e água nos potes e o banheiro de cada hóspede.
 func arrumar_espacos(pets: Array[Pet], outros: Array[Node3D], dt: float) -> void:
 	if _tem_fazenda:
 		fazenda.mover(dt)
@@ -417,6 +419,7 @@ func arrumar_espacos(pets: Array[Pet], outros: Array[Node3D], dt: float) -> void
 			if p.espaco == i:
 				dono = p
 		_racoes[i].visible = dono != null and dono.tem_racao()
+		_aguas[i].visible = dono == null or not dono.pendente("agua")
 		for especie: String in _banheiros[i]:
 			_banheiros[i][especie].visible = dono != null and dono.hospede.especie == especie
 		_mobiliar(i, dono.hospede.especie if dono != null else "")
@@ -593,6 +596,7 @@ func _ready() -> void:
 	variaveis.append_array(_comedouros)
 	variaveis.append_array(_grades)
 	variaveis.append_array(_racoes)
+	variaveis.append_array(_aguas)
 	variaveis.append_array(_macias)
 	for i in Regras.ESPACOS_MAXIMO:
 		variaveis.append_array(_portoes[i])
@@ -830,13 +834,18 @@ func _montar_potes(pai: Node3D, p: Vector3) -> void:
 	for pote: Array in [[-0.22, "d9603b"], [0.24, "3f8fd2"]]:
 		Formas.cilindro(pai, 0.23, 0.19, 0.13, p + Vector3(0.05, 0.1, pote[0]), Color(pote[1]))
 	Formas.cilindro(pai, 0.15, 0.15, 0.02, p + Vector3(0.05, 0.165, -0.22), Color("8f3a22"))
-	Formas.cilindro(pai, 0.15, 0.15, 0.02, p + Vector3(0.05, 0.165, 0.24), Color("a8dcec"))
+	Formas.cilindro(pai, 0.15, 0.15, 0.02, p + Vector3(0.05, 0.165, 0.24), Color("1f4f7d"))
 	var racao := Node3D.new()
 	racao.position = p + Vector3(0.05, 0.17, -0.22)
 	racao.visible = false
 	add_child(racao)
 	Formas.esfera(racao, 0.15, Vector3.ZERO, Color("a8683a"), Vector3(1, 0.6, 1))
 	_racoes.append(racao)
+	var agua := Node3D.new()
+	agua.position = p + Vector3(0.05, 0.175, 0.24)
+	pai.add_child(agua)
+	Formas.cilindro(agua, 0.17, 0.17, 0.03, Vector3.ZERO, Color("a8dcec"))
+	_aguas.append(agua)
 
 
 ## Cada espécie tem o seu, no mesmo canto: caixinha de areia para gatos, tapete higiênico para cães,

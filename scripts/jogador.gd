@@ -76,8 +76,8 @@ func opcao_cuidar() -> Dictionary:
 	for p in hotel.pets:
 		if _ate(p) >= minf(ALCANCE_PET, distancia):
 			continue
-		for tipo in ["remedio", "comida"]:
-			if p.pendente(tipo) and p.guia == null and (tipo != "comida" or p.lugar == Pet.Lugar.ESPACO):
+		for tipo in ["remedio", "comida", "agua"]:
+			if p.pendente(tipo) and p.guia == null and (tipo == "remedio" or p.lugar == Pet.Lugar.ESPACO):
 				distancia = _ate(p)
 				melhor = _opcao(tipo, p)
 				break
@@ -129,6 +129,7 @@ func _opcao(tipo: String, alvo: Node3D) -> Dictionary:
 				texto = {"gato": "Limpar a caixinha de areia", "cao": "Trocar o tapete higiênico",
 					"passaro": "Trocar a areia da bandeja", "hamster": "Trocar a serragem"}[alvo.get_meta("especie")]
 		"comida": texto = "Dar comida para " + alvo.hospede.nome
+		"agua": texto = "Encher o pote de água de " + alvo.hospede.nome
 		"remedio": texto = "Dar remédio para " + alvo.hospede.nome
 		"banho": texto = "Dar banho em " + alvo.hospede.nome
 		"aula": texto = "Dar aula para " + alvo.hospede.nome

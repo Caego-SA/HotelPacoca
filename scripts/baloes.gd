@@ -2,7 +2,7 @@ class_name Baloes
 extends Control
 ## Desenha, sobre o mundo, os pedidos e a satisfação de cada pet e o progresso dos cuidados.
 
-const COR_PEDIDO := {"comida": Color("e58a2b"), "banho": Color("3f8fd2"), "brincar": Color("4f9d69"), "remedio": Color("d6392f"),
+const COR_PEDIDO := {"comida": Color("e58a2b"), "agua": Color("12a5b8"), "banho": Color("3f8fd2"), "brincar": Color("4f9d69"), "remedio": Color("d6392f"),
 	"vacina": Color("2a9d9a"), "tratamento": Color("b0508f"), "castracao": Color("7d7426"), "emergencia": Color("d6392f"), "aula": Color("5c62c4"),
 	"pesadelo": Color("7a4fa8"), "sede": Color("3f8fd2"), "frio": Color("4a9fb5"), "telefone": Color("e58a2b"), "torneira": Color("3f8fd2"),
 	"ovos": Color("e0a526"), "leite": Color("3f8fd2"), "la": Color("9a6fc0"), "colheita": Color("4f9d69"), "trufas": Color("7a5236"),
@@ -143,6 +143,11 @@ static func icone(em: CanvasItem, tipo: String, c: Vector2) -> void:
 			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-8, 0), c + Vector2(8, 0), c + Vector2(5, 7), c + Vector2(-5, 7)]), b)
 			for x in [-4, 0, 4]:
 				em.draw_circle(c + Vector2(x, -3), 2.4, b)
+		"agua":
+			# Pote com uma gota caindo, para não se confundir com o banho.
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, 2), c + Vector2(9, 2), c + Vector2(6, 9), c + Vector2(-6, 9)]), b)
+			em.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -10), c + Vector2(2.9, -4.5), c + Vector2(-2.9, -4.5)]), b)
+			em.draw_circle(c + Vector2(0, -3.4), 3.2, b, true, -1, true)
 		"banho", "sede", "torneira":
 			em.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(5, 0), c + Vector2(-5, 0)]), b)
 			em.draw_circle(c + Vector2(0, 2), 5.6, b)

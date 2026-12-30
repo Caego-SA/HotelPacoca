@@ -51,7 +51,7 @@ var dormindo := false
 var chamado := ""
 ## Multiplica as perdas; as caminhas macias o reduzem.
 var conforto := 1.0
-## O que vai fazer no próprio espaço, em ordem: {tipo: "comer" ou "banheiro", resta}.
+## O que vai fazer no próprio espaço, em ordem: {tipo: "comer", "beber" ou "banheiro", resta}.
 var afazeres: Array[Dictionary] = []
 var _sujeiras: Array = []
 var _destino := Vector3.ZERO
@@ -198,6 +198,10 @@ func vai_sujar() -> bool:
 
 func comer() -> void:
 	afazeres.append({"tipo": "comer", "resta": Regras.TEMPO_COMER})
+
+
+func beber() -> void:
+	afazeres.append({"tipo": "beber", "resta": Regras.TEMPO_BEBER})
 
 
 func ir_ao_banheiro() -> void:
@@ -355,7 +359,7 @@ func _escolher_animacao(andando: bool) -> void:
 		Formas.animar(_animacoes, "scared")
 	elif tomando_banho:
 		Formas.animar(_animacoes, "shake")
-	elif not andando and _canto() == "comer":
+	elif not andando and _canto() in ["comer", "beber"]:
 		Formas.animar(_animacoes, "eat")
 	elif _resta_gesto > 0.0 and not (andando and lugar == Lugar.ESPACO):
 		Formas.animar(_animacoes, _gesto)
